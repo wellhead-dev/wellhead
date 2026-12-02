@@ -77,3 +77,5 @@ Direct dependencies: cel-go, go.yaml.in/yaml/v3, golang.org/x/term.
 - Re-evaluate when a user needs a kubeconfig feature the loader lacks (merged files, proxy-url,
   plugin-issued client certificates).
 - 2026-10-28: accepted with the v0.1 scope.
+- 2026-12-02: [ADR-0005](0005-seed-writes-without-reading-from-metadata-and-a-field-record.md) adds a
+  metadata read and a data `PATCH`; the KV v2 surface is six calls.

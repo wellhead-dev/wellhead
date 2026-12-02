@@ -3,6 +3,7 @@ package manifest_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/wellhead-dev/wellhead/internal/manifest"
@@ -58,5 +59,38 @@ func TestScanFailsLoudlyOnInvalidYAML(t *testing.T) {
 	}
 	if _, err := manifest.Scan([]string{dir}, []string{"bad.yaml"}); err != nil {
 		t.Fatalf("an excluded file must be left out: %v", err)
+	}
+}
+
+func TestScanForFindsStoresNextToExternalSecrets(t *testing.T) {
+	dir := t.TempDir()
+	stores := multi + `---
+apiVersion: external-secrets.io/v1
+kind: ClusterSecretStore
+metadata: {name: vault}
+---
+apiVersion: external-secrets.io/v1
+kind: SecretStore
+metadata: {name: local, namespace: apps}
+---
+apiVersion: example.com/v1
+kind: SecretStore
+metadata: {name: other}
+`
+	if err := os.WriteFile(filepath.Join(dir, "all.yaml"), []byte(stores), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	docs, err := manifest.ScanFor([]string{dir}, nil, func(o map[string]any) bool {
+		return manifest.IsExternalSecret(o) || manifest.IsStore(o)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var refs []string
+	for _, d := range docs {
+		refs = append(refs, d.Object["kind"].(string)+" "+d.Ref())
+	}
+	if got := strings.Join(refs, ", "); got != "ExternalSecret apps/first, ExternalSecret second, ClusterSecretStore vault, SecretStore apps/local" {
+		t.Fatalf("got %s", got)
 	}
 }

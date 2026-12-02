@@ -21,3 +21,5 @@ Evidence stays out of the record: research goes in `docs/research/YYYY-MM-DD-<to
 | [0002](0002-the-cli-evaluates-the-admission-cel-and-talks-plain-http.md) | The CLI evaluates the admission CEL itself and talks plain HTTP | accepted |
 | [0003](0003-the-policy-pack-is-a-native-validatingadmissionpolicy-with-an-optional-kyverno-policy.md) | The policy pack is a native ValidatingAdmissionPolicy, with an optional Kyverno policy | accepted |
 | [0004](0004-semantic-release-cuts-tags-and-goreleaser-publishes-them.md) | semantic-release cuts tags, GoReleaser and Helm publish them, signed keylessly | accepted |
+| [0005](0005-seed-writes-without-reading-from-metadata-and-a-field-record.md) | seed writes without reading, from metadata and a field record | accepted |
+| [0006](0006-inventory-lists-vault-paths-from-manifests-as-versioned-json.md) | wellhead inventory lists the vault paths from manifests on disk, as versioned JSON | accepted |

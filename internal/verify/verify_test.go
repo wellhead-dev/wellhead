@@ -326,3 +326,27 @@ func TestCloudflareToken(t *testing.T) {
 		t.Fatalf("want rejected, got %v", r.Outcome)
 	}
 }
+
+func TestFieldsNamesWhatEachCheckReads(t *testing.T) {
+	cases := []struct {
+		kind   string
+		params map[string]string
+		want   string
+	}{
+		{"http", map[string]string{"auth": "basic:username:password"}, "username password"},
+		{"http", map[string]string{"auth": "bearer:token"}, "token"},
+		{"http", map[string]string{"auth": "header:X-Api-Key:api_key"}, "api_key"},
+		{"http", map[string]string{}, ""},
+		{"format", map[string]string{"password": ".+", "api_key": ".+"}, "api_key password"},
+		{"github-app", map[string]string{"private-key-field": "pem"}, "app_id installation_id pem"},
+		{"gitlab-token", map[string]string{}, "token"},
+		{"cloudflare-token", map[string]string{"field": "api_token"}, "api_token"},
+		{"none", nil, ""},
+		{"x-custom", nil, ""},
+	}
+	for _, c := range cases {
+		if got := strings.Join(verify.Fields(c.kind, c.params), " "); got != c.want {
+			t.Errorf("%s %v: got %q, want %q", c.kind, c.params, got, c.want)
+		}
+	}
+}

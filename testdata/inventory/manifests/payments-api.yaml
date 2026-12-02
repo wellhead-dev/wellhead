@@ -1,0 +1,15 @@
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: payments-api
+  namespace: team-a
+  annotations:
+    wellhead.dev/origin: provided
+    wellhead.dev/how: Payment provider dashboard, developers, API keys.
+    wellhead.dev/fields: api_key webhook_secret
+    wellhead.dev/verify: none
+spec:
+  secretStoreRef: { kind: ClusterSecretStore, name: vault }
+  target: { name: payments-api }
+  dataFrom:
+    - extract: { key: payments/stripe }

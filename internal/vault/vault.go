@@ -11,10 +11,32 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 )
 
 // ErrNotFound means the path holds no live version.
 var ErrNotFound = errors.New("not found")
+
+// ErrPermissionDenied means the token's policy does not allow the request.
+var ErrPermissionDenied = errors.New("permission denied")
+
+// NotLiveError is ErrNotFound for a read, with the version check-and-set must name to write the path:
+// 0 when the path has no version, the current version when that version is deleted or destroyed.
+type NotLiveError struct {
+	Version int
+}
+
+func (e *NotLiveError) Error() string { return ErrNotFound.Error() }
+
+// Is makes errors.Is(err, ErrNotFound) hold.
+func (e *NotLiveError) Is(target error) bool { return target == ErrNotFound }
+
+// Metadata is what the metadata endpoint says about a path, readable without access to its data.
+type Metadata struct {
+	CurrentVersion int
+	Live           bool
+	Custom         map[string]string
+}
 
 // Client talks to one Vault or OpenBao server.
 type Client struct {
@@ -40,6 +62,10 @@ func (s *Secret) Fields() map[string]bool {
 }
 
 func (c *Client) do(ctx context.Context, method, path string, body any, out any) error {
+	return c.send(ctx, method, path, "application/json", body, out)
+}
+
+func (c *Client) send(ctx context.Context, method, path, contentType string, body any, out any) error {
 	var reader io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)
@@ -59,7 +85,7 @@ func (c *Client) do(ctx context.Context, method, path string, body any, out any)
 		req.Header.Set("X-Vault-Namespace", c.Namespace)
 	}
 	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Content-Type", contentType)
 	}
 	hc := c.HTTP
 	if hc == nil {
@@ -76,9 +102,12 @@ func (c *Client) do(ctx context.Context, method, path string, body any, out any)
 	}
 	switch {
 	case resp.StatusCode == http.StatusNotFound:
+		if out != nil && len(raw) > 0 {
+			_ = json.Unmarshal(raw, out)
+		}
 		return ErrNotFound
 	case resp.StatusCode == http.StatusForbidden:
-		return fmt.Errorf("%s %s: permission denied; the token's policy does not allow it", method, path)
+		return fmt.Errorf("%s %s: %w; the token's policy does not allow it", method, path, ErrPermissionDenied)
 	case resp.StatusCode >= 300:
 		return fmt.Errorf("%s %s: HTTP %d: %s", method, path, resp.StatusCode, apiErrors(raw))
 	}
@@ -114,8 +143,8 @@ func escape(path string) string {
 	return strings.Join(parts, "/")
 }
 
-// Read returns the current version at mount/path, or ErrNotFound when it does not exist or its current
-// version is deleted or destroyed.
+// Read returns the current version at mount/path. When the path has no version, or its current version
+// is deleted or destroyed, the error is a *NotLiveError, which matches ErrNotFound.
 func (c *Client) Read(ctx context.Context, mount, path string) (*Secret, error) {
 	var resp struct {
 		Data struct {
@@ -127,13 +156,18 @@ func (c *Client) Read(ctx context.Context, mount, path string) (*Secret, error) 
 			} `json:"metadata"`
 		} `json:"data"`
 	}
-	if err := c.do(ctx, http.MethodGet, escape(mount)+"/data/"+escape(path), nil, &resp); err != nil {
+	err := c.do(ctx, http.MethodGet, escape(mount)+"/data/"+escape(path), nil, &resp)
+	md := resp.Data.Metadata
+	if errors.Is(err, ErrNotFound) {
+		return nil, &NotLiveError{Version: md.Version}
+	}
+	if err != nil {
 		return nil, err
 	}
-	if resp.Data.Data == nil || resp.Data.Metadata.Destroyed || resp.Data.Metadata.Deletion != "" {
-		return nil, ErrNotFound
+	if resp.Data.Data == nil || md.Destroyed || deleted(md.Deletion, time.Now()) {
+		return nil, &NotLiveError{Version: md.Version}
 	}
-	s := &Secret{Data: map[string]string{}, Version: resp.Data.Metadata.Version}
+	s := &Secret{Data: map[string]string{}, Version: md.Version}
 	for k, v := range resp.Data.Data {
 		switch t := v.(type) {
 		case string:
@@ -146,14 +180,19 @@ func (c *Client) Read(ctx context.Context, mount, path string) (*Secret, error) 
 	return s, nil
 }
 
-// Write stores data as the next version, check-and-set against version: 0 creates the path, n requires
-// the current version to still be n, so a concurrent write is refused rather than lost. A negative
-// version writes without check-and-set, for a path whose current version is deleted.
-func (c *Client) Write(ctx context.Context, mount, path string, data map[string]string, version int) (int, error) {
-	body := map[string]any{"data": data}
-	if version >= 0 {
-		body["options"] = map[string]any{"cas": version}
+func deleted(deletionTime string, now time.Time) bool {
+	if deletionTime == "" {
+		return false
 	}
+	t, err := time.Parse(time.RFC3339Nano, deletionTime)
+	return err == nil && !t.After(now)
+}
+
+// Write stores data as the whole next version, check-and-set against version: 0 when the path has no
+// version, otherwise its current version, so a concurrent write is refused rather than lost. Over an
+// existing version it needs update on the data path, on a new path create.
+func (c *Client) Write(ctx context.Context, mount, path string, data map[string]string, version int) (int, error) {
+	body := map[string]any{"data": data, "options": map[string]any{"cas": version}}
 	var resp struct {
 		Data struct {
 			Version int `json:"version"`
@@ -163,6 +202,48 @@ func (c *Client) Write(ctx context.Context, mount, path string, data map[string]
 		return 0, err
 	}
 	return resp.Data.Version, nil
+}
+
+// Patch merges data into the live current version as the next version, check-and-set against version,
+// keeping every field it does not name. It needs only patch on the data path, not read, and fails with
+// ErrNotFound when the current version is deleted or destroyed.
+func (c *Client) Patch(ctx context.Context, mount, path string, data map[string]string, version int) (int, error) {
+	body := map[string]any{"data": data, "options": map[string]any{"cas": version}}
+	var resp struct {
+		Data struct {
+			Version int `json:"version"`
+		} `json:"data"`
+	}
+	if err := c.send(ctx, http.MethodPatch, escape(mount)+"/data/"+escape(path), "application/merge-patch+json", body, &resp); err != nil {
+		return 0, err
+	}
+	return resp.Data.Version, nil
+}
+
+// Metadata reads the path's metadata: its current version, whether that version is live, and its custom
+// metadata. It returns ErrNotFound when the path has no metadata at all.
+func (c *Client) Metadata(ctx context.Context, mount, path string) (*Metadata, error) {
+	var resp struct {
+		Data struct {
+			CurrentVersion int               `json:"current_version"`
+			Custom         map[string]string `json:"custom_metadata"`
+			Versions       map[string]struct {
+				Deletion  string `json:"deletion_time"`
+				Destroyed bool   `json:"destroyed"`
+			} `json:"versions"`
+		} `json:"data"`
+	}
+	if err := c.do(ctx, http.MethodGet, escape(mount)+"/metadata/"+escape(path), nil, &resp); err != nil {
+		return nil, err
+	}
+	m := &Metadata{CurrentVersion: resp.Data.CurrentVersion, Custom: map[string]string{}}
+	for k, v := range resp.Data.Custom {
+		m.Custom[k] = v
+	}
+	if v, ok := resp.Data.Versions[fmt.Sprint(m.CurrentVersion)]; ok && m.CurrentVersion > 0 {
+		m.Live = !v.Destroyed && !deleted(v.Deletion, time.Now())
+	}
+	return m, nil
 }
 
 // MergeMetadata merges custom metadata into the path's metadata, keeping keys it does not name.

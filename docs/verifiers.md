@@ -22,6 +22,11 @@ Parameters are annotations named `wellhead.dev/verify.<kind>.<param>`.
 `github-app` with `repositories` on an installation limited to selected repositories mints an
 installation token to list them and revokes it straight after.
 
+Without read access to a path (see the README), `seed` holds only the values typed in this run. A check
+that reads a field it cannot read concludes **unknown** ("needs username, which wellhead cannot read")
+instead of rejecting a value that is fine, and goes through the same confirm-or-refuse step.
+`missing --verify` marks such fields "unverified: no read access" and does not fail on them.
+
 When a check reports an expiry, `seed` stores it as the `expires` custom metadata of the vault path and
 warns when it is less than 14 days away. Without one, `wellhead.dev/expires` or `wellhead.dev/lifetime`
 sets it.

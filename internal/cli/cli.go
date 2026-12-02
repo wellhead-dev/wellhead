@@ -29,6 +29,8 @@ type Cluster interface {
 type Vault interface {
 	Read(ctx context.Context, mount, path string) (*vault.Secret, error)
 	Write(ctx context.Context, mount, path string, data map[string]string, version int) (int, error)
+	Patch(ctx context.Context, mount, path string, data map[string]string, version int) (int, error)
+	Metadata(ctx context.Context, mount, path string) (*vault.Metadata, error)
 	MergeMetadata(ctx context.Context, mount, path string, custom map[string]string) error
 	Self(ctx context.Context) (string, error)
 }
@@ -58,12 +60,14 @@ const usage = `wellhead makes every ExternalSecret declare where its value comes
 
 Usage:
   wellhead lint [--store NAME]... [--exclude GLOB]... [PATH]...
-  wellhead missing [--namespace NS] [--verify] [--all]
-  wellhead seed [--rotate] [--no-sync] [--timeout 2m] NAMESPACE/NAME [FIELD=@FILE]...
+  wellhead inventory [--origin ORIGIN]... [--store NAME]... [--exclude GLOB]... [-o table|json] [PATH]...
+  wellhead missing [--namespace NS] [--verify] [--all] [--write-only]
+  wellhead seed [--rotate] [--write-only] [--no-sync] [--timeout 2m] NAMESPACE/NAME [FIELD=@FILE]...
   wellhead version
 
-missing and seed read the cluster from KUBECONFIG and the vault from VAULT_ADDR and VAULT_TOKEN
-(or BAO_ADDR and BAO_TOKEN). Exit status: 0 clean, 1 findings, 2 usage or connection errors.
+lint and inventory read manifests on disk only. missing and seed read the cluster from KUBECONFIG and
+the vault from VAULT_ADDR and VAULT_TOKEN (or BAO_ADDR and BAO_TOKEN); a token that may write a path
+but not read it works too. Exit status: 0 clean, 1 findings, 2 usage or connection errors.
 `
 
 // Run runs one command and returns its exit status.
@@ -87,6 +91,8 @@ func Run(ctx context.Context, args []string, d Deps) int {
 	switch args[0] {
 	case "lint":
 		code, err = lint(args[1:], d)
+	case "inventory":
+		code, err = inventory(args[1:], d)
 	case "missing":
 		code, err = missing(ctx, args[1:], d, secrets)
 	case "seed":

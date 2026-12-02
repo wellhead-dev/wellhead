@@ -227,6 +227,27 @@ func Paths(obj map[string]any) []Path {
 	return out
 }
 
+// Unlisted names the sources of an ExternalSecret that Paths leaves out because they name no path:
+// "find" for dataFrom.find, "generator" for a sourceRef.generatorRef in data or dataFrom.
+func Unlisted(obj map[string]any) []string {
+	sp, _ := obj["spec"].(map[string]any)
+	var out []string
+	for _, d := range items(sp["dataFrom"]) {
+		if _, ok := d["find"].(map[string]any); ok {
+			out = appendOnce(out, "find")
+		}
+	}
+	for _, list := range []any{sp["dataFrom"], sp["data"]} {
+		for _, d := range items(list) {
+			src, _ := d["sourceRef"].(map[string]any)
+			if _, ok := src["generatorRef"].(map[string]any); ok {
+				out = appendOnce(out, "generator")
+			}
+		}
+	}
+	return out
+}
+
 // FieldsOf lists every field name an ExternalSecret reads, declared or named by a property, sorted.
 func FieldsOf(obj map[string]any) []string {
 	seen := map[string]bool{}

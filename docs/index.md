@@ -6,7 +6,9 @@
 - [Verifiers](verifiers.md): the check kinds and their parameters.
 - [Releasing](releasing.md): branches, tags, the seed tag, and how to verify a download.
 - [Decisions](adrs/README.md): the ADR ledger.
-- [Research](research/2026-10-27-feature-backlog.md): the feature backlog the v0.1 scope came from.
+- Research: the [feature backlog](research/2026-10-27-feature-backlog.md) the v0.1 scope came from, and
+  [KV v2 without read access](research/2026-12-02-kv-v2-without-read-access.md), what an OpenBao server
+  allows a token that may write a path but not read it.
 
 ## Layout
 
@@ -14,11 +16,12 @@
 | --- | --- |
 | `cmd/wellhead` | Environment-to-config wiring only |
 | `internal/policy` | Compiles and evaluates the rule file with CEL |
-| `internal/manifest` | Finds ExternalSecrets in plain multi-document YAML |
+| `internal/manifest` | Finds ExternalSecrets and their stores in plain multi-document YAML |
 | `internal/spec` | Reads the annotations and the vault paths an ExternalSecret reads |
 | `internal/kube` | Kubeconfig loader and the few Kubernetes calls wellhead makes |
 | `internal/vault` | KV v2 over HTTP |
 | `internal/verify` | The verifiers |
-| `internal/cli` | The `lint`, `missing` and `seed` commands |
+| `internal/cli` | The `lint`, `inventory`, `missing` and `seed` commands |
 | `deploy/charts/wellhead` | The Helm chart; `files/rules.yaml` is the one rule source |
 | `testdata/policy` | Pass and fail fixtures shared by lint tests, the Kyverno CLI and the kind matrix |
+| `testdata/inventory` | Manifests and the golden JSON of the `inventory` test |

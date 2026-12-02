@@ -77,6 +77,17 @@ Lint manifests in CI; the exit status is 1 when a rule is broken:
 wellhead lint kubernetes/
 ```
 
+List the vault paths the ExternalSecrets read, from the same manifests, for a tool that writes vault
+policies or tracks owners. It needs no cluster and no vault; the mount comes from a `SecretStore` or
+`ClusterSecretStore` found under the same paths, or is `null`:
+
+```sh
+wellhead inventory --origin provided -o json kubernetes/ | jq '.items[].paths[]'
+```
+
+The JSON carries `specVersion`; its shape is in
+[ADR-0006](docs/adrs/0006-inventory-lists-vault-paths-from-manifests-as-versioned-json.md).
+
 Find what the vault does not hold, reading every path and field from the vault itself:
 
 ```sh
@@ -92,6 +103,28 @@ are shown), runs the checks, writes with check-and-set, records `seeded-by`, `se
 wellhead seed apps/registry
 wellhead seed apps/github-app private_key=@./app.pem   # a file, read once; values never go on argv
 ```
+
+Next to those keys `seed` keeps a field record: `seeded-fields`, the top-level field names at the path
+after its write, and `seeded-version`, the KV version that write made. The record counts only while
+`seeded-version` is the path's current version.
+
+A person who may put a value in the vault but not read it back can seed too, with a policy like this
+one:
+
+```hcl
+path "secret/data/payments/stripe"     { capabilities = ["create", "patch"] }
+path "secret/metadata/payments/stripe" { capabilities = ["read", "update"] }
+```
+
+On a denied read, `seed` and `missing` decide from the path's metadata and the field record, create an
+absent path, and write only the asked fields with a check-and-set `PATCH`, so fields they cannot read
+are kept. Pass `--write-only` to skip the read and the denied request it leaves in the audit log.
+
+Without read access `seed` asks only the fields a current record lacks, refuses a live path without a
+current record unless `--rotate` is given, and never writes over a `preserve` or `rolled` value it
+cannot see. `missing` reports such fields as `unknown`, which does not change its exit status. Writing
+over a deleted or destroyed version also needs `update` on the data path. The reasoning is in
+[ADR-0005](docs/adrs/0005-seed-writes-without-reading-from-metadata-and-a-field-record.md).
 
 Install the admission policy (Kubernetes 1.30 or newer). It warns and audits by default:
 

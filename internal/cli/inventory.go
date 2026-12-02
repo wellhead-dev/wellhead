@@ -1,0 +1,210 @@
+package cli
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+	"text/tabwriter"
+
+	"github.com/wellhead-dev/wellhead/internal/kube"
+	"github.com/wellhead-dev/wellhead/internal/manifest"
+	"github.com/wellhead-dev/wellhead/internal/spec"
+)
+
+type inventoryDoc struct {
+	SpecVersion string          `json:"specVersion"`
+	Items       []inventoryItem `json:"items"`
+}
+
+type inventoryItem struct {
+	Namespace string          `json:"namespace"`
+	Name      string          `json:"name"`
+	File      string          `json:"file"`
+	Line      int             `json:"line"`
+	Origin    *string         `json:"origin"`
+	Store     inventoryStore  `json:"store"`
+	Paths     []inventoryPath `json:"paths"`
+	Unlisted  []string        `json:"unlisted"`
+}
+
+type inventoryStore struct {
+	Kind      string  `json:"kind"`
+	Name      string  `json:"name"`
+	Found     bool    `json:"found"`
+	Vault     *bool   `json:"vault"`
+	KVVersion *string `json:"kvVersion"`
+}
+
+type inventoryPath struct {
+	Key    string   `json:"key"`
+	Mount  *string  `json:"mount"`
+	Fields []string `json:"fields"`
+	Whole  bool     `json:"whole"`
+}
+
+func inventory(args []string, d Deps) (int, error) {
+	fs := flags("inventory", d)
+	var origins, storeNames, excludes multi
+	fs.Var(&origins, "origin", "list only ExternalSecrets with this wellhead.dev/origin (repeatable)")
+	fs.Var(&storeNames, "store", "list only ExternalSecrets on this store name (repeatable)")
+	fs.Var(&excludes, "exclude", "leave out paths matching this glob (repeatable)")
+	output := fs.String("o", "table", "output format: table or json")
+	if err := fs.Parse(args); err != nil {
+		return 2, nil
+	}
+	if *output != "table" && *output != "json" {
+		return 2, fmt.Errorf("-o %q is not table or json", *output)
+	}
+	paths := fs.Args()
+	if len(paths) == 0 {
+		paths = []string{"."}
+	}
+	docs, scanErr := manifest.ScanFor(paths, excludes, func(o map[string]any) bool {
+		return manifest.IsExternalSecret(o) || manifest.IsStore(o)
+	})
+	stores := map[string]map[string]any{}
+	for _, doc := range docs {
+		if manifest.IsStore(doc.Object) {
+			kind, _ := doc.Object["kind"].(string)
+			stores[storeKey(kind, namespace(doc.Object), name(doc.Object))] = doc.Object
+		}
+	}
+	keepOrigin := set(origins)
+	keepStore := set(storeNames)
+	out := inventoryDoc{SpecVersion: spec.Version, Items: []inventoryItem{}}
+	unresolved := 0
+	for _, doc := range docs {
+		if !manifest.IsExternalSecret(doc.Object) {
+			continue
+		}
+		ref := spec.Store(doc.Object)
+		if len(keepStore) > 0 && !keepStore[ref.Name] {
+			continue
+		}
+		s, _ := spec.Parse(spec.Annotations(doc.Object))
+		if len(keepOrigin) > 0 && !keepOrigin[string(s.Origin)] {
+			continue
+		}
+		item := inventoryItem{
+			Namespace: namespace(doc.Object),
+			Name:      name(doc.Object),
+			File:      doc.Path,
+			Line:      doc.Line,
+			Store:     inventoryStore{Kind: ref.Kind, Name: ref.Name},
+			Paths:     []inventoryPath{},
+			Unlisted:  spec.Unlisted(doc.Object),
+		}
+		if item.Unlisted == nil {
+			item.Unlisted = []string{}
+		}
+		if s.Origin != "" {
+			o := string(s.Origin)
+			item.Origin = &o
+		}
+		var mount *string
+		vsVersion := ""
+		if store, ok := stores[storeKey(ref.Kind, item.Namespace, ref.Name)]; ok {
+			item.Store.Found = true
+			vs, isVault := kube.Vault(store)
+			item.Store.Vault = &isVault
+			if isVault {
+				item.Store.KVVersion = &vs.Version
+				mount, vsVersion = &vs.Mount, vs.Version
+			}
+		}
+		for _, p := range spec.Paths(doc.Object) {
+			ip := inventoryPath{Key: p.Key, Mount: mount, Fields: p.Fields, Whole: p.Whole}
+			if ip.Fields == nil {
+				ip.Fields = []string{}
+			}
+			switch {
+			case mount != nil && vsVersion == "v2":
+				ip.Key = normalise(*mount, p.Key)
+			case mount != nil:
+				ip.Key = strings.TrimPrefix(strings.TrimPrefix(p.Key, "/"), strings.Trim(*mount, "/")+"/")
+			default:
+				unresolved++
+			}
+			item.Paths = append(item.Paths, ip)
+		}
+		out.Items = append(out.Items, item)
+	}
+	if *output == "json" {
+		enc := json.NewEncoder(d.Stdout)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(out); err != nil {
+			return 2, err
+		}
+	} else {
+		printInventory(d, out)
+	}
+	_, _ = fmt.Fprintf(d.Stderr, "%d ExternalSecrets listed", len(out.Items))
+	if unresolved > 0 {
+		_, _ = fmt.Fprintf(d.Stderr, ", %d paths without a mount: their store is not a Vault or OpenBao store in the scanned paths", unresolved)
+	}
+	_, _ = fmt.Fprintln(d.Stderr)
+	if scanErr != nil {
+		return 2, scanErr
+	}
+	return 0, nil
+}
+
+func printInventory(d Deps, doc inventoryDoc) {
+	tw := tabwriter.NewWriter(d.Stdout, 0, 4, 2, ' ', 0)
+	_, _ = fmt.Fprintln(tw, "EXTERNALSECRET\tORIGIN\tSTORE\tMOUNT\tKEY\tFIELD")
+	for _, it := range doc.Items {
+		ref := it.Name
+		if it.Namespace != "" {
+			ref = it.Namespace + "/" + it.Name
+		}
+		origin := "-"
+		if it.Origin != nil {
+			origin = *it.Origin
+		}
+		store := it.Store.Kind + "/" + it.Store.Name
+		for _, p := range it.Paths {
+			mount := "-"
+			if p.Mount != nil {
+				mount = *p.Mount
+			}
+			fields := p.Fields
+			if p.Whole {
+				fields = append(append([]string(nil), fields...), "*")
+			}
+			for _, f := range fields {
+				_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", ref, origin, store, mount, p.Key, f)
+			}
+		}
+		for _, u := range it.Unlisted {
+			_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t-\t(%s)\t-\n", ref, origin, store, u)
+		}
+	}
+	_ = tw.Flush()
+}
+
+func storeKey(kind, ns, name string) string {
+	if kind == "ClusterSecretStore" {
+		return kind + "/" + name
+	}
+	return ns + "/" + kind + "/" + name
+}
+
+func namespace(obj map[string]any) string {
+	meta, _ := obj["metadata"].(map[string]any)
+	ns, _ := meta["namespace"].(string)
+	return ns
+}
+
+func name(obj map[string]any) string {
+	meta, _ := obj["metadata"].(map[string]any)
+	n, _ := meta["name"].(string)
+	return n
+}
+
+func set(items []string) map[string]bool {
+	out := map[string]bool{}
+	for _, i := range items {
+		out[i] = true
+	}
+	return out
+}

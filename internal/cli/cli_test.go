@@ -3,7 +3,10 @@ package cli_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"flag"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -58,15 +61,33 @@ func (f *fakeCluster) WaitReady(context.Context, string, string, time.Time, time
 }
 
 type fakeVault struct {
-	paths  map[string]*vault.Secret
-	meta   map[string]map[string]string
-	writes int
+	paths    map[string]*vault.Secret
+	meta     map[string]map[string]string
+	deleted  map[string]bool
+	writes   int
+	reads    int
+	cas      []int
+	patches  []map[string]string
+	noRead   bool
+	noMeta   bool
+	noUpdate bool
+}
+
+func denied(method, path string) error {
+	return fmt.Errorf("%s %s: %w", method, path, vault.ErrPermissionDenied)
 }
 
 func (f *fakeVault) Read(_ context.Context, mount, path string) (*vault.Secret, error) {
+	f.reads++
+	if f.noRead {
+		return nil, denied("GET", mount+"/data/"+path)
+	}
 	s, ok := f.paths[mount+"/"+path]
 	if !ok {
 		return nil, vault.ErrNotFound
+	}
+	if f.deleted[mount+"/"+path] {
+		return nil, &vault.NotLiveError{Version: s.Version}
 	}
 	cp := &vault.Secret{Data: map[string]string{}, Version: s.Version}
 	for k, v := range s.Data {
@@ -75,25 +96,80 @@ func (f *fakeVault) Read(_ context.Context, mount, path string) (*vault.Secret, 
 	return cp, nil
 }
 
-func (f *fakeVault) Write(_ context.Context, mount, path string, data map[string]string, version int) (int, error) {
-	cur := f.paths[mount+"/"+path]
-	curVersion := 0
-	if cur != nil {
-		curVersion = cur.Version
+func (f *fakeVault) current(key string) int {
+	if cur := f.paths[key]; cur != nil {
+		return cur.Version
 	}
-	if version >= 0 && version != curVersion {
+	return 0
+}
+
+func (f *fakeVault) Write(_ context.Context, mount, path string, data map[string]string, version int) (int, error) {
+	key := mount + "/" + path
+	f.cas = append(f.cas, version)
+	if f.noUpdate && (f.paths[key] != nil || f.meta[key] != nil) {
+		return 0, denied("POST", mount+"/data/"+path)
+	}
+	if version != f.current(key) {
 		return 0, errors.New("check-and-set parameter did not match")
 	}
 	f.writes++
-	f.paths[mount+"/"+path] = &vault.Secret{Data: data, Version: curVersion + 1}
-	return curVersion + 1, nil
+	delete(f.deleted, key)
+	f.paths[key] = &vault.Secret{Data: data, Version: f.current(key) + 1}
+	return f.paths[key].Version, nil
+}
+
+func (f *fakeVault) Patch(_ context.Context, mount, path string, data map[string]string, version int) (int, error) {
+	key := mount + "/" + path
+	cur := f.paths[key]
+	if cur == nil || f.deleted[key] {
+		return 0, vault.ErrNotFound
+	}
+	f.cas = append(f.cas, version)
+	if version != cur.Version {
+		return 0, errors.New("check-and-set parameter did not match")
+	}
+	f.writes++
+	f.patches = append(f.patches, data)
+	next := map[string]string{}
+	for k, v := range cur.Data {
+		next[k] = v
+	}
+	for k, v := range data {
+		next[k] = v
+	}
+	f.paths[key] = &vault.Secret{Data: next, Version: cur.Version + 1}
+	return cur.Version + 1, nil
+}
+
+func (f *fakeVault) Metadata(_ context.Context, mount, path string) (*vault.Metadata, error) {
+	key := mount + "/" + path
+	if f.noMeta {
+		return nil, denied("GET", mount+"/metadata/"+path)
+	}
+	cur := f.paths[key]
+	if cur == nil && f.meta[key] == nil {
+		return nil, vault.ErrNotFound
+	}
+	m := &vault.Metadata{Custom: map[string]string{}}
+	for k, v := range f.meta[key] {
+		m.Custom[k] = v
+	}
+	if cur != nil {
+		m.CurrentVersion, m.Live = cur.Version, !f.deleted[key]
+	}
+	return m, nil
 }
 
 func (f *fakeVault) MergeMetadata(_ context.Context, mount, path string, custom map[string]string) error {
 	if f.meta == nil {
 		f.meta = map[string]map[string]string{}
 	}
-	f.meta[mount+"/"+path] = custom
+	if f.meta[mount+"/"+path] == nil {
+		f.meta[mount+"/"+path] = map[string]string{}
+	}
+	for k, v := range custom {
+		f.meta[mount+"/"+path][k] = v
+	}
 	return nil
 }
 
@@ -128,15 +204,16 @@ func (p *fakePrompt) Line(label string) (string, error) {
 func (p *fakePrompt) Confirm(string) (bool, error) { return p.confirm, nil }
 
 type harness struct {
-	cluster *fakeCluster
-	vault   *fakeVault
-	prompt  *fakePrompt
-	out     bytes.Buffer
-	err     bytes.Buffer
+	cluster     *fakeCluster
+	vault       *fakeVault
+	prompt      *fakePrompt
+	interactive bool
+	out         bytes.Buffer
+	err         bytes.Buffer
 }
 
 func newHarness(es ...map[string]any) *harness {
-	h := &harness{cluster: &fakeCluster{es: map[string]map[string]any{}}, vault: &fakeVault{paths: map[string]*vault.Secret{}}, prompt: &fakePrompt{}}
+	h := &harness{cluster: &fakeCluster{es: map[string]map[string]any{}}, vault: &fakeVault{paths: map[string]*vault.Secret{}, deleted: map[string]bool{}}, prompt: &fakePrompt{}}
 	for _, e := range es {
 		meta := e["metadata"].(map[string]any)
 		h.cluster.es[meta["namespace"].(string)+"/"+meta["name"].(string)] = e
@@ -146,13 +223,14 @@ func newHarness(es ...map[string]any) *harness {
 
 func (h *harness) run(args ...string) int {
 	return cli.Run(context.Background(), args, cli.Deps{
-		Version: "test",
-		Stdout:  &h.out,
-		Stderr:  &h.err,
-		Prompt:  h.prompt,
-		Now:     func() time.Time { return now },
-		Cluster: func(cli.ClusterOptions) (cli.Cluster, error) { return h.cluster, nil },
-		Vault:   func() (cli.Vault, error) { return h.vault, nil },
+		Version:     "test",
+		Stdout:      &h.out,
+		Stderr:      &h.err,
+		Prompt:      h.prompt,
+		Interactive: h.interactive,
+		Now:         func() time.Time { return now },
+		Cluster:     func(cli.ClusterOptions) (cli.Cluster, error) { return h.cluster, nil },
+		Vault:       func() (cli.Vault, error) { return h.vault, nil },
 	})
 }
 
@@ -274,7 +352,8 @@ func TestSeedAsksOnlyWhatIsMissingVerifiesWritesAndSyncs(t *testing.T) {
 		t.Fatalf("vault holds %+v", got)
 	}
 	meta := h.vault.meta["kv/apps/registry"]
-	if meta["seeded-by"] != "oidc-alice" || meta["seeded-at"] != "2026-10-27T12:00:00Z" || meta["expires"] != "2026-11-26T12:00:00Z" {
+	if meta["seeded-by"] != "oidc-alice" || meta["seeded-at"] != "2026-10-27T12:00:00Z" || meta["expires"] != "2026-11-26T12:00:00Z" ||
+		meta["seeded-fields"] != "password username" || meta["seeded-version"] != "5" {
 		t.Fatalf("metadata %v", meta)
 	}
 	if len(h.cluster.synced) != 1 {
@@ -403,5 +482,329 @@ func TestSeedNothingMissing(t *testing.T) {
 	h.vault.paths["kv/apps/registry"] = &vault.Secret{Data: map[string]string{"username": "robot", "password": "p"}, Version: 1}
 	if code := h.run("seed", "apps/registry"); code != 0 || h.vault.writes != 0 {
 		t.Fatalf("exit %d", code)
+	}
+}
+
+func record(fields string, version int) map[string]string {
+	return map[string]string{"seeded-fields": fields, "seeded-version": fmt.Sprint(version), "owner": "team-a"}
+}
+
+func TestSeedFirstWriteIsCheckAndSetZero(t *testing.T) {
+	h := newHarness(registry(nil))
+	h.prompt.answers = []string{"robot", "correct-horse-battery"}
+	if code := h.run("seed", "--no-sync", "apps/registry"); code != 0 {
+		t.Fatalf("exit %d: %s", code, h.err.String())
+	}
+	if len(h.vault.cas) != 1 || h.vault.cas[0] != 0 {
+		t.Fatalf("a first write must create with cas 0, not skip check-and-set: sent %v", h.vault.cas)
+	}
+	meta := h.vault.meta["kv/apps/registry"]
+	if meta["seeded-fields"] != "password username" || meta["seeded-version"] != "1" {
+		t.Fatalf("field record %v", meta)
+	}
+}
+
+func TestSeedOverADeletedVersionChecksAndSetsItsNumber(t *testing.T) {
+	h := newHarness(registry(nil))
+	h.vault.paths["kv/apps/registry"] = &vault.Secret{Data: map[string]string{"username": "old"}, Version: 3}
+	h.vault.deleted["kv/apps/registry"] = true
+	h.prompt.answers = []string{"robot", "correct-horse-battery"}
+	if code := h.run("seed", "--no-sync", "apps/registry"); code != 0 {
+		t.Fatalf("exit %d: %s", code, h.err.String())
+	}
+	if len(h.vault.cas) != 1 || h.vault.cas[0] != 3 {
+		t.Fatalf("sent %v", h.vault.cas)
+	}
+}
+
+func TestSeedWithoutReadAccessCreatesAnAbsentPath(t *testing.T) {
+	h := newHarness(registry(nil))
+	h.vault.noRead = true
+	h.prompt.answers = []string{"robot", "correct-horse-battery"}
+	if code := h.run("seed", "--no-sync", "apps/registry"); code != 0 {
+		t.Fatalf("exit %d: %s", code, h.err.String())
+	}
+	if !strings.Contains(h.err.String(), "no read access to kv/apps/registry") {
+		t.Fatalf("the fallback must be said: %s", h.err.String())
+	}
+	if len(h.vault.cas) != 1 || h.vault.cas[0] != 0 || len(h.vault.patches) != 0 {
+		t.Fatalf("cas %v, patches %d", h.vault.cas, len(h.vault.patches))
+	}
+	meta := h.vault.meta["kv/apps/registry"]
+	if meta["seeded-fields"] != "password username" || meta["seeded-version"] != "1" {
+		t.Fatalf("field record %v", meta)
+	}
+}
+
+func TestSeedWithoutReadAccessPatchesOnlyWhatTheRecordLacks(t *testing.T) {
+	h := newHarness(registry(nil))
+	h.vault.noRead = true
+	h.vault.paths["kv/apps/registry"] = &vault.Secret{Data: map[string]string{"username": "robot", "other": "kept"}, Version: 4}
+	h.vault.meta = map[string]map[string]string{"kv/apps/registry": record("other username", 4)}
+	h.prompt.answers = []string{"correct-horse-battery"}
+	if code := h.run("seed", "--no-sync", "apps/registry"); code != 0 {
+		t.Fatalf("exit %d: %s", code, h.err.String())
+	}
+	if len(h.prompt.secret) != 1 || len(h.prompt.line) != 0 || !strings.HasPrefix(h.prompt.secret[0], "password") {
+		t.Fatalf("asked secret %v, line %v", h.prompt.secret, h.prompt.line)
+	}
+	if len(h.vault.patches) != 1 || len(h.vault.patches[0]) != 1 || h.vault.cas[0] != 4 {
+		t.Fatalf("patches %v, cas %v", h.vault.patches, h.vault.cas)
+	}
+	got := h.vault.paths["kv/apps/registry"].Data
+	if got["username"] != "robot" || got["other"] != "kept" || got["password"] != "correct-horse-battery" {
+		t.Fatalf("vault holds %v", got)
+	}
+	meta := h.vault.meta["kv/apps/registry"]
+	if meta["seeded-fields"] != "other password username" || meta["seeded-version"] != "5" || meta["owner"] != "team-a" {
+		t.Fatalf("field record %v", meta)
+	}
+	if !strings.Contains(h.err.String(), "format: accepted") {
+		t.Fatalf("the check on the typed field must still run: %s", h.err.String())
+	}
+}
+
+func TestSeedWriteOnlyFlagNeverReads(t *testing.T) {
+	h := newHarness(registry(nil))
+	h.prompt.answers = []string{"robot", "correct-horse-battery"}
+	if code := h.run("seed", "--write-only", "--no-sync", "apps/registry"); code != 0 {
+		t.Fatalf("exit %d: %s", code, h.err.String())
+	}
+	if h.vault.reads != 0 {
+		t.Fatalf("--write-only read the data path %d times", h.vault.reads)
+	}
+	if strings.Contains(h.err.String(), "no read access") {
+		t.Fatal("--write-only must not announce a fallback")
+	}
+}
+
+func TestSeedWithoutReadAccessRefusesAStaleRecord(t *testing.T) {
+	h := newHarness(registry(nil))
+	h.vault.noRead = true
+	h.vault.paths["kv/apps/registry"] = &vault.Secret{Data: map[string]string{"username": "robot", "other": "kept"}, Version: 4}
+	h.vault.meta = map[string]map[string]string{"kv/apps/registry": record("username", 3)}
+	if code := h.run("seed", "--no-sync", "apps/registry"); code != 1 || h.vault.writes != 0 {
+		t.Fatalf("a stale record must refuse provided without --rotate: exit %d, writes %d", code, h.vault.writes)
+	}
+	if !strings.Contains(h.err.String(), "--rotate") {
+		t.Fatalf("got %s", h.err.String())
+	}
+	h.err.Reset()
+	h.prompt.answers = []string{"robot2", "correct-horse-battery"}
+	if code := h.run("seed", "--rotate", "--no-sync", "apps/registry"); code != 0 {
+		t.Fatalf("--rotate: exit %d: %s", code, h.err.String())
+	}
+	got := h.vault.paths["kv/apps/registry"].Data
+	if got["other"] != "kept" || got["username"] != "robot2" || len(h.vault.patches) != 1 {
+		t.Fatalf("--rotate must patch the asked fields and keep the rest: %v", got)
+	}
+	if meta := h.vault.meta["kv/apps/registry"]; meta["seeded-version"] != "3" {
+		t.Fatalf("a patch over an unknown field set must not refresh the record: %v", meta)
+	}
+	if !strings.Contains(h.err.String(), "field record of kv/apps/registry not updated") {
+		t.Fatalf("got %s", h.err.String())
+	}
+}
+
+func TestSeedWithoutReadAccessNeverOverwritesPreserve(t *testing.T) {
+	es := externalSecret("key", map[string]string{
+		"wellhead.dev/origin": "preserve",
+		"wellhead.dev/how":    "At-rest key.",
+		"wellhead.dev/fields": "encryption_key salt",
+		"wellhead.dev/verify": "none",
+	}, nil)
+	h := newHarness(es)
+	h.vault.noRead = true
+	h.vault.paths["kv/apps/key"] = &vault.Secret{Data: map[string]string{"encryption_key": "k"}, Version: 2}
+	if code := h.run("seed", "--no-sync", "apps/key"); code != 1 || h.vault.writes != 0 {
+		t.Fatalf("no record: exit %d, writes %d", code, h.vault.writes)
+	}
+	if !strings.Contains(h.err.String(), "never risks overwriting") || strings.Contains(h.err.String(), "--rotate") {
+		t.Fatalf("got %s", h.err.String())
+	}
+	h.vault.meta = map[string]map[string]string{"kv/apps/key": record("encryption_key", 1)}
+	if code := h.run("seed", "--no-sync", "apps/key"); code != 1 || h.vault.writes != 0 {
+		t.Fatalf("stale record: exit %d, writes %d", code, h.vault.writes)
+	}
+	h.vault.meta = map[string]map[string]string{"kv/apps/key": record("encryption_key", 2)}
+	h.prompt.answers = []string{"pepper"}
+	if code := h.run("seed", "--no-sync", "apps/key"); code != 0 {
+		t.Fatalf("current record: exit %d: %s", code, h.err.String())
+	}
+	if len(h.vault.patches) != 1 || h.vault.patches[0]["salt"] != "pepper" || len(h.vault.patches[0]) != 1 {
+		t.Fatalf("only the field the current record lacks may be written: %v", h.vault.patches)
+	}
+}
+
+func TestSeedWithoutReadAccessReportsACheckOnAnUnreadFieldAsUnknown(t *testing.T) {
+	es := externalSecret("registry", map[string]string{
+		"wellhead.dev/origin":           "provided",
+		"wellhead.dev/how":              "Registry robot account.",
+		"wellhead.dev/fields":           "username password",
+		"wellhead.dev/plain":            "username",
+		"wellhead.dev/verify":           "http",
+		"wellhead.dev/verify.http.url":  "https://registry.example.com/v2/",
+		"wellhead.dev/verify.http.auth": "basic:username:password",
+	}, nil)
+	h := newHarness(es)
+	h.vault.noRead = true
+	h.vault.paths["kv/apps/registry"] = &vault.Secret{Data: map[string]string{"username": "robot"}, Version: 1}
+	h.vault.meta = map[string]map[string]string{"kv/apps/registry": record("username", 1)}
+	h.prompt.answers = []string{"correct-horse-battery"}
+	if code := h.run("seed", "--no-sync", "apps/registry"); code != 1 || h.vault.writes != 0 {
+		t.Fatalf("non-interactive: exit %d, writes %d", code, h.vault.writes)
+	}
+	if !strings.Contains(h.err.String(), "http: unknown: needs username, which wellhead cannot read") || strings.Contains(h.err.String(), "rejected") {
+		t.Fatalf("got %s", h.err.String())
+	}
+	h.err.Reset()
+	h.interactive, h.prompt.confirm = true, true
+	h.prompt.answers = []string{"correct-horse-battery"}
+	if code := h.run("seed", "--no-sync", "apps/registry"); code != 0 || h.vault.writes != 1 {
+		t.Fatalf("interactive, confirmed: exit %d, writes %d: %s", code, h.vault.writes, h.err.String())
+	}
+}
+
+func TestSeedWithoutReadAccessOverADeletedVersionNamesUpdate(t *testing.T) {
+	h := newHarness(registry(nil))
+	h.vault.noRead, h.vault.noUpdate = true, true
+	h.vault.paths["kv/apps/registry"] = &vault.Secret{Data: map[string]string{"username": "old"}, Version: 3}
+	h.vault.deleted["kv/apps/registry"] = true
+	h.prompt.answers = []string{"robot", "correct-horse-battery"}
+	if code := h.run("seed", "--no-sync", "apps/registry"); code != 1 {
+		t.Fatalf("exit %d", code)
+	}
+	if !strings.Contains(h.err.String(), "needs update") || h.vault.cas[0] != 3 {
+		t.Fatalf("cas %v: %s", h.vault.cas, h.err.String())
+	}
+}
+
+func TestSeedWithoutReadOrMetadataAccessSaysWhatItNeeds(t *testing.T) {
+	h := newHarness(registry(nil))
+	h.vault.noRead, h.vault.noMeta = true, true
+	if code := h.run("seed", "--no-sync", "apps/registry"); code != 2 || !strings.Contains(h.err.String(), "needs read on kv/metadata/apps/registry") {
+		t.Fatalf("exit %d: %s", code, h.err.String())
+	}
+}
+
+func TestMissingWithoutReadAccess(t *testing.T) {
+	h := newHarness(registry(nil))
+	h.vault.noRead = true
+	h.vault.paths["kv/apps/registry"] = &vault.Secret{Data: map[string]string{"username": "robot", "password": "p"}, Version: 2}
+	if code := h.run("missing"); code != 0 {
+		t.Fatalf("unknown must not fail missing: exit %d", code)
+	}
+	if !strings.Contains(h.out.String(), "unknown") || !strings.Contains(h.out.String(), "no field record") || strings.Contains(h.out.String(), "permission denied") {
+		t.Fatalf("got:\n%s", h.out.String())
+	}
+	if !strings.Contains(h.err.String(), "2 unknown") || !strings.Contains(h.err.String(), "1 paths reported from metadata") {
+		t.Fatalf("got %s", h.err.String())
+	}
+	h.out.Reset()
+	h.vault.meta = map[string]map[string]string{"kv/apps/registry": record("username", 2)}
+	if code := h.run("missing", "--all"); code != 1 {
+		t.Fatalf("a current record that lacks a field is missing: exit %d", code)
+	}
+	if !strings.Contains(h.out.String(), "version 2, from seeded-fields") || !strings.Contains(h.out.String(), "wellhead seed apps/registry") {
+		t.Fatalf("got:\n%s", h.out.String())
+	}
+	h.out.Reset()
+	h.err.Reset()
+	h.vault.meta["kv/apps/registry"] = record("password username", 2)
+	if code := h.run("missing", "--verify", "--all"); code != 0 {
+		t.Fatalf("--verify cannot fail what it cannot read: exit %d", code)
+	}
+	if !strings.Contains(h.out.String(), "unverified: no read access") || !strings.Contains(h.err.String(), "2 fields not verified") {
+		t.Fatalf("got:\n%s%s", h.out.String(), h.err.String())
+	}
+	h.vault.deleted["kv/apps/registry"] = true
+	if code := h.run("missing", "--write-only"); code != 1 {
+		t.Fatalf("a deleted current version is missing: exit %d", code)
+	}
+}
+
+func TestMissingWriteOnlyFlagNeverReads(t *testing.T) {
+	h := newHarness(registry(nil))
+	if code := h.run("missing", "--write-only"); code != 1 || h.vault.reads != 0 {
+		t.Fatalf("exit %d, reads %d", code, h.vault.reads)
+	}
+}
+
+var update = flag.Bool("update", false, "rewrite golden files")
+
+func TestInventoryJSONMatchesTheGoldenFile(t *testing.T) {
+	h := newHarness()
+	if code := h.run("inventory", "-o", "json", "../../testdata/inventory/manifests"); code != 0 {
+		t.Fatalf("exit %d: %s", code, h.err.String())
+	}
+	got := strings.ReplaceAll(h.out.String(), "../../testdata/", "testdata/")
+	golden := "../../testdata/inventory/inventory.json"
+	if *update {
+		if err := os.WriteFile(golden, []byte(got), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(golden)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != string(want) {
+		t.Fatalf("inventory differs from %s (go test ./internal/cli -run Inventory -update rewrites it):\n%s", golden, got)
+	}
+	if !strings.Contains(h.err.String(), "6 ExternalSecrets listed, 2 paths without a mount") {
+		t.Fatalf("got %s", h.err.String())
+	}
+}
+
+func TestInventoryFilters(t *testing.T) {
+	h := newHarness()
+	if code := h.run("inventory", "--origin", "provided", "--origin", "preserve", "-o", "json", "../../testdata/inventory/manifests"); code != 0 {
+		t.Fatalf("exit %d: %s", code, h.err.String())
+	}
+	var doc struct {
+		Items []struct {
+			Name string `json:"name"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(h.out.Bytes(), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Items) != 2 || doc.Items[0].Name != "session-key" || doc.Items[1].Name != "payments-api" {
+		t.Fatalf("got %+v", doc.Items)
+	}
+	h = newHarness()
+	if code := h.run("inventory", "--store", "elsewhere", "../../testdata/inventory/manifests"); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	out := h.out.String()
+	if !strings.Contains(out, "team-b/legacy-app") || strings.Contains(out, "payments-api") || !strings.Contains(out, "legacy/app") {
+		t.Fatalf("got:\n%s", out)
+	}
+}
+
+func TestInventoryTable(t *testing.T) {
+	h := newHarness()
+	if code := h.run("inventory", "../../testdata/inventory/manifests"); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	for _, want := range []string{"team-a/payments-api", "kv", "payments/stripe", "webhook_secret", "(find)", "(generator)", "registry/robot"} {
+		if !strings.Contains(h.out.String(), want) {
+			t.Errorf("table lacks %q:\n%s", want, h.out.String())
+		}
+	}
+}
+
+func TestInventoryNeedsNoClusterOrVault(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "x.yaml"), []byte("a: [b"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h := newHarness()
+	code := cli.Run(context.Background(), []string{"inventory", dir}, cli.Deps{Stdout: &h.out, Stderr: &h.err})
+	if code != 2 {
+		t.Fatalf("an unparsable file must exit 2, got %d", code)
+	}
+	if code := cli.Run(context.Background(), []string{"inventory", "-o", "yaml", dir}, cli.Deps{Stdout: &h.out, Stderr: &h.err}); code != 2 {
+		t.Fatalf("an unknown format must exit 2, got %d", code)
 	}
 }

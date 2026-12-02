@@ -172,8 +172,8 @@ func TestPermissionDenied(t *testing.T) {
 	srv := httptest.NewServer(store.handler(t))
 	defer srv.Close()
 	_, err := client(srv, "nope").Read(context.Background(), "kv", "apps/demo")
-	if err == nil || errors.Is(err, vault.ErrNotFound) {
-		t.Fatalf("want a permission error, got %v", err)
+	if !errors.Is(err, vault.ErrPermissionDenied) || errors.Is(err, vault.ErrNotFound) {
+		t.Fatalf("want ErrPermissionDenied, got %v", err)
 	}
 }
 
@@ -205,6 +205,10 @@ func TestReadVersionWithAFutureDeletionTimeIsLive(t *testing.T) {
 	if err != nil || sec.Data["token"] != "x" || sec.Version != 2 {
 		t.Fatalf("delete_version_after sets a future deletion_time on a live version: got %v, %v", sec, err)
 	}
+	m, err := client(srv, "root").Metadata(context.Background(), "kv", "apps/demo")
+	if err != nil || !m.Live {
+		t.Fatalf("metadata: got %+v, %v", m, err)
+	}
 }
 
 func TestWriteAlwaysSendsCheckAndSet(t *testing.T) {
@@ -217,5 +221,54 @@ func TestWriteAlwaysSendsCheckAndSet(t *testing.T) {
 	opts, _ := store.bodies[0]["options"].(map[string]any)
 	if cas, ok := opts["cas"].(float64); !ok || cas != 0 {
 		t.Fatalf("a first write must send cas 0, sent %v", store.bodies[0])
+	}
+}
+
+func TestPatchWritesOnlyTheNamedFieldsWithoutRead(t *testing.T) {
+	store := &kv{data: map[string]any{"username": "robot", "password": "old"}, version: 4}
+	srv := httptest.NewServer(store.handler(t))
+	defer srv.Close()
+	c := client(srv, "writeonly")
+	if _, err := c.Read(context.Background(), "kv", "apps/demo"); !errors.Is(err, vault.ErrPermissionDenied) {
+		t.Fatalf("the write-only token must not read: %v", err)
+	}
+	if _, err := c.Patch(context.Background(), "kv", "apps/demo", map[string]string{"password": "new"}, 3); err == nil {
+		t.Fatal("a stale version must be refused")
+	}
+	v, err := c.Patch(context.Background(), "kv", "apps/demo", map[string]string{"password": "new"}, 4)
+	if err != nil || v != 5 {
+		t.Fatalf("got %d, %v", v, err)
+	}
+	if store.data["username"] != "robot" || store.data["password"] != "new" {
+		t.Fatalf("the field the patch does not name must survive: got %v", store.data)
+	}
+}
+
+func TestPatchOnADeletedVersionIsNotFound(t *testing.T) {
+	store := &kv{data: map[string]any{"a": "1"}, version: 2, deleted: true}
+	srv := httptest.NewServer(store.handler(t))
+	defer srv.Close()
+	if _, err := client(srv, "writeonly").Patch(context.Background(), "kv", "apps/demo", map[string]string{"a": "2"}, 2); !errors.Is(err, vault.ErrNotFound) {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestMetadata(t *testing.T) {
+	store := &kv{}
+	srv := httptest.NewServer(store.handler(t))
+	defer srv.Close()
+	c := client(srv, "writeonly")
+	if _, err := c.Metadata(context.Background(), "kv", "apps/demo"); !errors.Is(err, vault.ErrNotFound) {
+		t.Fatalf("absent path: %v", err)
+	}
+	store.data, store.version, store.custom = map[string]any{"a": "1"}, 7, map[string]string{"seeded-version": "7"}
+	m, err := c.Metadata(context.Background(), "kv", "apps/demo")
+	if err != nil || m.CurrentVersion != 7 || !m.Live || m.Custom["seeded-version"] != "7" {
+		t.Fatalf("got %+v, %v", m, err)
+	}
+	store.deleted = true
+	m, err = c.Metadata(context.Background(), "kv", "apps/demo")
+	if err != nil || m.CurrentVersion != 7 || m.Live {
+		t.Fatalf("deleted: got %+v, %v", m, err)
 	}
 }

@@ -24,9 +24,13 @@ const maxFile = 1 << 20
 
 type pathPlan struct {
 	target
-	existing *vault.Secret
-	version  int
-	ask      []string
+	existing   *vault.Secret
+	version    int
+	writeOnly  bool
+	metaExists bool
+	live       bool
+	recorded   map[string]string
+	ask        []string
 }
 
 func seed(ctx context.Context, args []string, d Deps, secrets *redact.Set) (int, error) {
@@ -34,6 +38,7 @@ func seed(ctx context.Context, args []string, d Deps, secrets *redact.Set) (int,
 	rotate := fs.Bool("rotate", false, "ask for every field again, not only the missing ones (refused for preserve and rolled)")
 	noSync := fs.Bool("no-sync", false, "do not force External Secrets Operator to sync afterwards")
 	timeout := fs.Duration("timeout", 2*time.Minute, "how long to wait for the ExternalSecret to become Ready")
+	writeOnly := fs.Bool("write-only", false, "the token may write values but not read them: decide from metadata and write only the asked fields, without a denied read in the audit log")
 	var co ClusterOptions
 	fs.StringVar(&co.Kubeconfig, "kubeconfig", "", "kubeconfig file")
 	fs.StringVar(&co.Context, "context", "", "kubeconfig context")
@@ -98,28 +103,12 @@ func seed(ctx context.Context, args []string, d Deps, secrets *redact.Set) (int,
 	var plans []*pathPlan
 	asked := 0
 	for _, t := range targets(vs, es) {
-		p := &pathPlan{target: t}
-		sec, err := vc.Read(ctx, t.mount, t.key)
-		var notLive *vault.NotLiveError
-		switch {
-		case errors.As(err, &notLive):
-			p.version = notLive.Version
-		case errors.Is(err, vault.ErrNotFound):
-		case err != nil:
-			return 2, err
-		default:
-			p.existing, p.version = sec, sec.Version
-			for _, v := range sec.Data {
-				secrets.Add(v)
-			}
-		}
 		if len(t.fields) == 0 {
 			return 1, fmt.Errorf("%s reads all of %s/%s; list its fields in wellhead.dev/fields", ref, t.mount, t.key)
 		}
-		for _, f := range t.fields {
-			if *rotate || p.existing == nil || !present(p.existing.Data, f) {
-				p.ask = append(p.ask, f)
-			}
+		p, code, err := plan(ctx, d, vc, t, s, ref, *rotate, *writeOnly, secrets)
+		if err != nil {
+			return code, err
 		}
 		asked += len(p.ask)
 		plans = append(plans, p)
@@ -153,17 +142,26 @@ func seed(ctx context.Context, args []string, d Deps, secrets *redact.Set) (int,
 		}
 	}
 	all := map[string]string{}
+	unread := map[string]bool{}
 	for _, p := range plans {
 		if p.existing != nil {
 			for k, v := range p.existing.Data {
 				all[k] = v
 			}
 		}
-		for k, v := range newValues[p.key] {
-			all[k] = v
+		if p.writeOnly {
+			for _, f := range p.fields {
+				unread[f] = true
+			}
 		}
 	}
-	expires, err := runChecks(ctx, d, s, all, secrets)
+	for _, p := range plans {
+		for k, v := range newValues[p.key] {
+			all[k] = v
+			delete(unread, k)
+		}
+	}
+	expires, err := runChecks(ctx, d, s, all, unread, secrets)
 	if err != nil {
 		return 1, err
 	}
@@ -180,22 +178,22 @@ func seed(ctx context.Context, args []string, d Deps, secrets *redact.Set) (int,
 		if len(newValues[p.key]) == 0 {
 			continue
 		}
-		data := map[string]string{}
-		if p.existing != nil {
-			for k, v := range p.existing.Data {
-				data[k] = v
-			}
-		}
-		for k, v := range newValues[p.key] {
-			data[k] = v
-		}
-		ver, err := vc.Write(ctx, p.mount, p.key, data, p.version)
+		ver, known, err := p.write(ctx, vc, newValues[p.key])
 		if err != nil {
 			return 1, fmt.Errorf("write %s/%s: %w; nothing more written", p.mount, p.key, err)
 		}
 		meta := map[string]string{"seeded-by": who, "seeded-at": now.Format(time.RFC3339)}
 		if !expires.IsZero() {
 			meta["expires"] = expires.UTC().Format(time.RFC3339)
+		}
+		if known == nil {
+			_, _ = fmt.Fprintf(d.Stderr, "  field record of %s/%s not updated: wellhead cannot read its other fields\n", p.mount, p.key)
+		} else if rec, err := fieldRecord(known, ver); err != nil {
+			_, _ = fmt.Fprintf(d.Stderr, "  warning: no field record for %s/%s: %v\n", p.mount, p.key, err)
+		} else {
+			for k, v := range rec {
+				meta[k] = v
+			}
 		}
 		if err := vc.MergeMetadata(ctx, p.mount, p.key, meta); err != nil {
 			_, _ = fmt.Fprintf(d.Stderr, "  warning: wrote %s/%s but not its custom metadata: %v\n", p.mount, p.key, secrets.Error(err))
@@ -207,6 +205,110 @@ func seed(ctx context.Context, args []string, d Deps, secrets *redact.Set) (int,
 		return 0, nil
 	}
 	return sync(ctx, d, cluster, ns, name, *timeout)
+}
+
+func plan(ctx context.Context, d Deps, vc Vault, t target, s spec.Spec, ref string, rotate, writeOnly bool, secrets *redact.Set) (*pathPlan, int, error) {
+	p := &pathPlan{target: t, writeOnly: writeOnly}
+	if !writeOnly {
+		sec, err := vc.Read(ctx, t.mount, t.key)
+		var notLive *vault.NotLiveError
+		switch {
+		case err == nil:
+			p.existing, p.version = sec, sec.Version
+			for _, v := range sec.Data {
+				secrets.Add(v)
+			}
+		case errors.As(err, &notLive):
+			p.version = notLive.Version
+		case errors.Is(err, vault.ErrNotFound):
+		case errors.Is(err, vault.ErrPermissionDenied):
+			p.writeOnly = true
+			_, _ = fmt.Fprintf(d.Stderr, "  no read access to %s/%s; deciding from its metadata and writing only the asked fields\n", t.mount, t.key)
+		default:
+			return nil, 2, err
+		}
+	}
+	if p.writeOnly {
+		if code, err := p.fromMetadata(ctx, vc, s, ref, rotate); err != nil {
+			return nil, code, err
+		}
+	}
+	have := p.recorded
+	if p.existing != nil {
+		have = p.existing.Data
+	}
+	for _, f := range t.fields {
+		if rotate || have == nil || !present(have, f) {
+			p.ask = append(p.ask, f)
+		}
+	}
+	return p, 0, nil
+}
+
+func (p *pathPlan) fromMetadata(ctx context.Context, vc Vault, s spec.Spec, ref string, rotate bool) (int, error) {
+	path := p.mount + "/" + p.key
+	m, err := vc.Metadata(ctx, p.mount, p.key)
+	switch {
+	case errors.Is(err, vault.ErrNotFound):
+		return 0, nil
+	case errors.Is(err, vault.ErrPermissionDenied):
+		return 2, fmt.Errorf("%s: the token reads neither its data nor its metadata; seeding without reading values needs read on %s/metadata/%s", path, p.mount, p.key)
+	case err != nil:
+		return 2, err
+	}
+	p.metaExists, p.version, p.live = true, m.CurrentVersion, m.Live
+	if !m.Live {
+		return 0, nil
+	}
+	if rec, ok := currentRecord(m); ok {
+		p.recorded = rec
+		return 0, nil
+	}
+	if rotate {
+		return 0, nil
+	}
+	why := fmt.Sprintf("%s: the token cannot read it and its version %d has no field record from wellhead, so wellhead cannot tell which fields it holds", path, m.CurrentVersion)
+	if s.Origin == spec.Provided {
+		return 1, fmt.Errorf("%s; pass --rotate to write every field %s reads", why, ref)
+	}
+	return 1, fmt.Errorf("%s, and %s is %s, which wellhead never risks overwriting; seed it with a token that can read %s/data/%s", why, ref, s.Origin, p.mount, p.key)
+}
+
+func (p *pathPlan) write(ctx context.Context, vc Vault, values map[string]string) (int, []string, error) {
+	switch {
+	case p.existing != nil:
+		data := map[string]string{}
+		for k, v := range p.existing.Data {
+			data[k] = v
+		}
+		for k, v := range values {
+			data[k] = v
+		}
+		ver, err := vc.Write(ctx, p.mount, p.key, data, p.version)
+		return ver, sortedKeys(data), err
+	case p.live:
+		ver, err := vc.Patch(ctx, p.mount, p.key, values, p.version)
+		if p.recorded == nil {
+			return ver, nil, err
+		}
+		known := map[string]string{}
+		for k := range p.recorded {
+			known[k] = ""
+		}
+		for k := range values {
+			known[k] = ""
+		}
+		return ver, sortedKeys(known), err
+	}
+	ver, err := vc.Write(ctx, p.mount, p.key, values, p.version)
+	if p.writeOnly && errors.Is(err, vault.ErrPermissionDenied) {
+		need := "create"
+		if p.metaExists {
+			need = "update, because the path keeps metadata without a live version (deleted, destroyed or made by a metadata write)"
+		}
+		err = fmt.Errorf("%w; writing it needs %s on %s/data/%s", err, need, p.mount, p.key)
+	}
+	return ver, sortedKeys(values), err
 }
 
 func fileArgs(args []string) (map[string]string, error) {
@@ -300,10 +402,19 @@ func generate() (string, error) {
 	return base64.RawURLEncoding.EncodeToString(b), nil
 }
 
-func runChecks(ctx context.Context, d Deps, s spec.Spec, values map[string]string, secrets *redact.Set) (time.Time, error) {
+func runChecks(ctx context.Context, d Deps, s spec.Spec, values map[string]string, unread map[string]bool, secrets *redact.Set) (time.Time, error) {
 	var expires time.Time
 	for _, c := range s.Checks {
-		res := d.Verifiers.Run(ctx, c.Kind, verify.Request{Params: c.Params, Values: values, Now: d.Now()})
+		var needs []string
+		for _, f := range verify.Fields(c.Kind, c.Params) {
+			if unread[f] {
+				needs = append(needs, f)
+			}
+		}
+		res := verify.Result{Outcome: verify.Unknown, Detail: fmt.Sprintf("needs %s, which wellhead cannot read", strings.Join(needs, ", "))}
+		if len(needs) == 0 {
+			res = d.Verifiers.Run(ctx, c.Kind, verify.Request{Params: c.Params, Values: values, Now: d.Now()})
+		}
 		_, _ = fmt.Fprintf(d.Stderr, "  %s: %s: %s\n", c.Kind, res.Outcome, secrets.String(res.Detail))
 		switch res.Outcome {
 		case verify.Rejected:

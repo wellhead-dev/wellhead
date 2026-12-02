@@ -85,6 +85,40 @@ func (r Registry) Run(ctx context.Context, kind string, req Request) Result {
 	return res
 }
 
+// Fields lists the fields a check of kind reads with these parameters, so a caller that cannot read
+// every field at a path knows which checks it cannot run. An unknown kind reads none.
+func Fields(kind string, params map[string]string) []string {
+	named := func(param, fallback string) string {
+		if v := params[param]; v != "" {
+			return v
+		}
+		return fallback
+	}
+	switch kind {
+	case "http":
+		parts := strings.Split(params["auth"], ":")
+		switch {
+		case parts[0] == "bearer" && len(parts) == 2, parts[0] == "basic" && len(parts) == 3:
+			return parts[1:]
+		case parts[0] == "header" && len(parts) == 3:
+			return parts[2:]
+		}
+		return nil
+	case "format":
+		out := make([]string, 0, len(params))
+		for name := range params {
+			out = append(out, name)
+		}
+		sort.Strings(out)
+		return out
+	case "github-app":
+		return []string{named("app-id-field", "app_id"), named("installation-id-field", "installation_id"), named("private-key-field", "private_key")}
+	case "github-token", "gitlab-token", "slack-bot-token", "cloudflare-token":
+		return []string{named("field", "token")}
+	}
+	return nil
+}
+
 func none(context.Context, Request) Result {
 	return Result{Outcome: Accepted, Detail: "not checked: verify is none, a reviewed exception"}
 }

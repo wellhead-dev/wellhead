@@ -17,6 +17,9 @@ import (
 // ErrNotFound means the path holds no live version.
 var ErrNotFound = errors.New("not found")
 
+// ErrPermissionDenied means the token's policy does not allow the request.
+var ErrPermissionDenied = errors.New("permission denied")
+
 // NotLiveError is ErrNotFound for a read, with the version check-and-set must name to write the path:
 // 0 when the path has no version, the current version when that version is deleted or destroyed.
 type NotLiveError struct {
@@ -27,6 +30,13 @@ func (e *NotLiveError) Error() string { return ErrNotFound.Error() }
 
 // Is makes errors.Is(err, ErrNotFound) hold.
 func (e *NotLiveError) Is(target error) bool { return target == ErrNotFound }
+
+// Metadata is what the metadata endpoint says about a path, readable without access to its data.
+type Metadata struct {
+	CurrentVersion int
+	Live           bool
+	Custom         map[string]string
+}
 
 // Client talks to one Vault or OpenBao server.
 type Client struct {
@@ -52,6 +62,10 @@ func (s *Secret) Fields() map[string]bool {
 }
 
 func (c *Client) do(ctx context.Context, method, path string, body any, out any) error {
+	return c.send(ctx, method, path, "application/json", body, out)
+}
+
+func (c *Client) send(ctx context.Context, method, path, contentType string, body any, out any) error {
 	var reader io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)
@@ -71,7 +85,7 @@ func (c *Client) do(ctx context.Context, method, path string, body any, out any)
 		req.Header.Set("X-Vault-Namespace", c.Namespace)
 	}
 	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Content-Type", contentType)
 	}
 	hc := c.HTTP
 	if hc == nil {
@@ -93,7 +107,7 @@ func (c *Client) do(ctx context.Context, method, path string, body any, out any)
 		}
 		return ErrNotFound
 	case resp.StatusCode == http.StatusForbidden:
-		return fmt.Errorf("%s %s: permission denied; the token's policy does not allow it", method, path)
+		return fmt.Errorf("%s %s: %w; the token's policy does not allow it", method, path, ErrPermissionDenied)
 	case resp.StatusCode >= 300:
 		return fmt.Errorf("%s %s: HTTP %d: %s", method, path, resp.StatusCode, apiErrors(raw))
 	}
@@ -188,6 +202,48 @@ func (c *Client) Write(ctx context.Context, mount, path string, data map[string]
 		return 0, err
 	}
 	return resp.Data.Version, nil
+}
+
+// Patch merges data into the live current version as the next version, check-and-set against version,
+// keeping every field it does not name. It needs only patch on the data path, not read, and fails with
+// ErrNotFound when the current version is deleted or destroyed.
+func (c *Client) Patch(ctx context.Context, mount, path string, data map[string]string, version int) (int, error) {
+	body := map[string]any{"data": data, "options": map[string]any{"cas": version}}
+	var resp struct {
+		Data struct {
+			Version int `json:"version"`
+		} `json:"data"`
+	}
+	if err := c.send(ctx, http.MethodPatch, escape(mount)+"/data/"+escape(path), "application/merge-patch+json", body, &resp); err != nil {
+		return 0, err
+	}
+	return resp.Data.Version, nil
+}
+
+// Metadata reads the path's metadata: its current version, whether that version is live, and its custom
+// metadata. It returns ErrNotFound when the path has no metadata at all.
+func (c *Client) Metadata(ctx context.Context, mount, path string) (*Metadata, error) {
+	var resp struct {
+		Data struct {
+			CurrentVersion int               `json:"current_version"`
+			Custom         map[string]string `json:"custom_metadata"`
+			Versions       map[string]struct {
+				Deletion  string `json:"deletion_time"`
+				Destroyed bool   `json:"destroyed"`
+			} `json:"versions"`
+		} `json:"data"`
+	}
+	if err := c.do(ctx, http.MethodGet, escape(mount)+"/metadata/"+escape(path), nil, &resp); err != nil {
+		return nil, err
+	}
+	m := &Metadata{CurrentVersion: resp.Data.CurrentVersion, Custom: map[string]string{}}
+	for k, v := range resp.Data.Custom {
+		m.Custom[k] = v
+	}
+	if v, ok := resp.Data.Versions[fmt.Sprint(m.CurrentVersion)]; ok && m.CurrentVersion > 0 {
+		m.Live = !v.Destroyed && !deleted(v.Deletion, time.Now())
+	}
+	return m, nil
 }
 
 // MergeMetadata merges custom metadata into the path's metadata, keeping keys it does not name.

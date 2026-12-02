@@ -3,7 +3,9 @@ package cli_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -725,5 +727,84 @@ func TestMissingWriteOnlyFlagNeverReads(t *testing.T) {
 	h := newHarness(registry(nil))
 	if code := h.run("missing", "--write-only"); code != 1 || h.vault.reads != 0 {
 		t.Fatalf("exit %d, reads %d", code, h.vault.reads)
+	}
+}
+
+var update = flag.Bool("update", false, "rewrite golden files")
+
+func TestInventoryJSONMatchesTheGoldenFile(t *testing.T) {
+	h := newHarness()
+	if code := h.run("inventory", "-o", "json", "../../testdata/inventory/manifests"); code != 0 {
+		t.Fatalf("exit %d: %s", code, h.err.String())
+	}
+	got := strings.ReplaceAll(h.out.String(), "../../testdata/", "testdata/")
+	golden := "../../testdata/inventory/inventory.json"
+	if *update {
+		if err := os.WriteFile(golden, []byte(got), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(golden)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != string(want) {
+		t.Fatalf("inventory differs from %s (go test ./internal/cli -run Inventory -update rewrites it):\n%s", golden, got)
+	}
+	if !strings.Contains(h.err.String(), "6 ExternalSecrets listed, 2 paths without a mount") {
+		t.Fatalf("got %s", h.err.String())
+	}
+}
+
+func TestInventoryFilters(t *testing.T) {
+	h := newHarness()
+	if code := h.run("inventory", "--origin", "provided", "--origin", "preserve", "-o", "json", "../../testdata/inventory/manifests"); code != 0 {
+		t.Fatalf("exit %d: %s", code, h.err.String())
+	}
+	var doc struct {
+		Items []struct {
+			Name string `json:"name"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(h.out.Bytes(), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Items) != 2 || doc.Items[0].Name != "session-key" || doc.Items[1].Name != "payments-api" {
+		t.Fatalf("got %+v", doc.Items)
+	}
+	h = newHarness()
+	if code := h.run("inventory", "--store", "elsewhere", "../../testdata/inventory/manifests"); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	out := h.out.String()
+	if !strings.Contains(out, "team-b/legacy-app") || strings.Contains(out, "payments-api") || !strings.Contains(out, "legacy/app") {
+		t.Fatalf("got:\n%s", out)
+	}
+}
+
+func TestInventoryTable(t *testing.T) {
+	h := newHarness()
+	if code := h.run("inventory", "../../testdata/inventory/manifests"); code != 0 {
+		t.Fatalf("exit %d", code)
+	}
+	for _, want := range []string{"team-a/payments-api", "kv", "payments/stripe", "webhook_secret", "(find)", "(generator)", "registry/robot"} {
+		if !strings.Contains(h.out.String(), want) {
+			t.Errorf("table lacks %q:\n%s", want, h.out.String())
+		}
+	}
+}
+
+func TestInventoryNeedsNoClusterOrVault(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "x.yaml"), []byte("a: [b"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h := newHarness()
+	code := cli.Run(context.Background(), []string{"inventory", dir}, cli.Deps{Stdout: &h.out, Stderr: &h.err})
+	if code != 2 {
+		t.Fatalf("an unparsable file must exit 2, got %d", code)
+	}
+	if code := cli.Run(context.Background(), []string{"inventory", "-o", "yaml", dir}, cli.Deps{Stdout: &h.out, Stderr: &h.err}); code != 2 {
+		t.Fatalf("an unknown format must exit 2, got %d", code)
 	}
 }

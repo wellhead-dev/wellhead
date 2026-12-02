@@ -16,11 +16,12 @@
 | --- | --- |
 | `cmd/wellhead` | Environment-to-config wiring only |
 | `internal/policy` | Compiles and evaluates the rule file with CEL |
-| `internal/manifest` | Finds ExternalSecrets in plain multi-document YAML |
+| `internal/manifest` | Finds ExternalSecrets and their stores in plain multi-document YAML |
 | `internal/spec` | Reads the annotations and the vault paths an ExternalSecret reads |
 | `internal/kube` | Kubeconfig loader and the few Kubernetes calls wellhead makes |
 | `internal/vault` | KV v2 over HTTP |
 | `internal/verify` | The verifiers |
-| `internal/cli` | The `lint`, `missing` and `seed` commands |
+| `internal/cli` | The `lint`, `inventory`, `missing` and `seed` commands |
 | `deploy/charts/wellhead` | The Helm chart; `files/rules.yaml` is the one rule source |
 | `testdata/policy` | Pass and fail fixtures shared by lint tests, the Kyverno CLI and the kind matrix |
+| `testdata/inventory` | Manifests and the golden JSON of the `inventory` test |

@@ -77,6 +77,17 @@ Lint manifests in CI; the exit status is 1 when a rule is broken:
 wellhead lint kubernetes/
 ```
 
+List the vault paths the ExternalSecrets read, from the same manifests, for a tool that writes vault
+policies or tracks owners. It needs no cluster and no vault; the mount comes from a `SecretStore` or
+`ClusterSecretStore` found under the same paths, or is `null`:
+
+```sh
+wellhead inventory --origin provided -o json kubernetes/ | jq '.items[].paths[]'
+```
+
+The JSON carries `specVersion`; its shape is in
+[ADR-0006](docs/adrs/0006-inventory-lists-vault-paths-from-manifests-as-versioned-json.md).
+
 Find what the vault does not hold, reading every path and field from the vault itself:
 
 ```sh

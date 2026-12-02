@@ -1,0 +1,17 @@
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: registry
+  namespace: team-a
+  annotations:
+    wellhead.dev/origin: rolled
+    wellhead.dev/how: Registry, robot accounts; a controller rotates it afterwards.
+    wellhead.dev/verify: none
+spec:
+  secretStoreRef: { kind: ClusterSecretStore, name: vault }
+  target: { name: registry }
+  data:
+    - secretKey: username
+      remoteRef: { key: kv/data/registry/robot, property: username }
+    - secretKey: password
+      remoteRef: { key: kv/data/registry/robot, property: password }

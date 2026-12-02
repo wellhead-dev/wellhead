@@ -1,0 +1,31 @@
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: database
+  namespace: team-a
+  annotations:
+    wellhead.dev/origin: minted
+spec:
+  secretStoreRef: { kind: ClusterSecretStore, name: vault }
+  target: { name: database }
+  dataFrom:
+    - extract: { key: database/app }
+    - find: { name: { regexp: "^database/replica-.*" } }
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: session-key
+  namespace: team-a
+  annotations:
+    wellhead.dev/origin: preserve
+    wellhead.dev/how: Leave empty to generate.
+    wellhead.dev/fields: key
+    wellhead.dev/generate: key
+    wellhead.dev/verify: none
+spec:
+  secretStoreRef: { kind: SecretStore, name: legacy }
+  target: { name: session-key }
+  dataFrom:
+    - extract: { key: secret/sessions/current }
+    - extract: { key: sessions/previous }

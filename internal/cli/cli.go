@@ -60,11 +60,12 @@ const usage = `wellhead makes every ExternalSecret declare where its value comes
 
 Usage:
   wellhead lint [--store NAME]... [--exclude GLOB]... [PATH]...
+  wellhead inventory [--origin ORIGIN]... [--store NAME]... [--exclude GLOB]... [-o table|json] [PATH]...
   wellhead missing [--namespace NS] [--verify] [--all] [--write-only]
   wellhead seed [--rotate] [--write-only] [--no-sync] [--timeout 2m] NAMESPACE/NAME [FIELD=@FILE]...
   wellhead version
 
-lint reads manifests on disk only. missing and seed read the cluster from KUBECONFIG and
+lint and inventory read manifests on disk only. missing and seed read the cluster from KUBECONFIG and
 the vault from VAULT_ADDR and VAULT_TOKEN (or BAO_ADDR and BAO_TOKEN); a token that may write a path
 but not read it works too. Exit status: 0 clean, 1 findings, 2 usage or connection errors.
 `
@@ -90,6 +91,8 @@ func Run(ctx context.Context, args []string, d Deps) int {
 	switch args[0] {
 	case "lint":
 		code, err = lint(args[1:], d)
+	case "inventory":
+		code, err = inventory(args[1:], d)
 	case "missing":
 		code, err = missing(ctx, args[1:], d, secrets)
 	case "seed":

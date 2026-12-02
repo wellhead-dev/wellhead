@@ -1,0 +1,33 @@
+apiVersion: external-secrets.io/v1
+kind: ClusterSecretStore
+metadata:
+  name: vault
+spec:
+  provider:
+    vault:
+      server: https://vault.example.com
+      path: kv
+      version: v2
+---
+apiVersion: external-secrets.io/v1
+kind: SecretStore
+metadata:
+  name: legacy
+  namespace: team-a
+spec:
+  provider:
+    vault:
+      server: https://vault.example.com
+      path: secret
+      version: v1
+---
+apiVersion: external-secrets.io/v1
+kind: SecretStore
+metadata:
+  name: cloud
+  namespace: team-a
+spec:
+  provider:
+    aws:
+      service: SecretsManager
+      region: eu-west-1

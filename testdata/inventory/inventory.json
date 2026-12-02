@@ -1,0 +1,163 @@
+{
+  "specVersion": "v1alpha1",
+  "items": [
+    {
+      "namespace": "team-a",
+      "name": "database",
+      "file": "testdata/inventory/manifests/database.yaml",
+      "line": 1,
+      "origin": "minted",
+      "store": {
+        "kind": "ClusterSecretStore",
+        "name": "vault",
+        "found": true,
+        "vault": true,
+        "kvVersion": "v2"
+      },
+      "paths": [
+        {
+          "key": "database/app",
+          "mount": "kv",
+          "fields": [],
+          "whole": true
+        }
+      ],
+      "unlisted": [
+        "find"
+      ]
+    },
+    {
+      "namespace": "team-a",
+      "name": "session-key",
+      "file": "testdata/inventory/manifests/database.yaml",
+      "line": 15,
+      "origin": "preserve",
+      "store": {
+        "kind": "SecretStore",
+        "name": "legacy",
+        "found": true,
+        "vault": true,
+        "kvVersion": "v1"
+      },
+      "paths": [
+        {
+          "key": "sessions/current",
+          "mount": "secret",
+          "fields": [
+            "key"
+          ],
+          "whole": false
+        },
+        {
+          "key": "sessions/previous",
+          "mount": "secret",
+          "fields": [
+            "key"
+          ],
+          "whole": false
+        }
+      ],
+      "unlisted": []
+    },
+    {
+      "namespace": "team-b",
+      "name": "legacy-app",
+      "file": "testdata/inventory/manifests/elsewhere.yaml",
+      "line": 1,
+      "origin": null,
+      "store": {
+        "kind": "SecretStore",
+        "name": "elsewhere",
+        "found": false,
+        "vault": null,
+        "kvVersion": null
+      },
+      "paths": [
+        {
+          "key": "legacy/app",
+          "mount": null,
+          "fields": [],
+          "whole": true
+        }
+      ],
+      "unlisted": []
+    },
+    {
+      "namespace": "team-a",
+      "name": "cloud-token",
+      "file": "testdata/inventory/manifests/elsewhere.yaml",
+      "line": 13,
+      "origin": "projected",
+      "store": {
+        "kind": "SecretStore",
+        "name": "cloud",
+        "found": true,
+        "vault": false,
+        "kvVersion": null
+      },
+      "paths": [
+        {
+          "key": "cloud/token",
+          "mount": null,
+          "fields": [],
+          "whole": true
+        }
+      ],
+      "unlisted": [
+        "generator"
+      ]
+    },
+    {
+      "namespace": "team-a",
+      "name": "payments-api",
+      "file": "testdata/inventory/manifests/payments-api.yaml",
+      "line": 1,
+      "origin": "provided",
+      "store": {
+        "kind": "ClusterSecretStore",
+        "name": "vault",
+        "found": true,
+        "vault": true,
+        "kvVersion": "v2"
+      },
+      "paths": [
+        {
+          "key": "payments/stripe",
+          "mount": "kv",
+          "fields": [
+            "api_key",
+            "webhook_secret"
+          ],
+          "whole": false
+        }
+      ],
+      "unlisted": []
+    },
+    {
+      "namespace": "team-a",
+      "name": "registry",
+      "file": "testdata/inventory/manifests/registry.yaml",
+      "line": 1,
+      "origin": "rolled",
+      "store": {
+        "kind": "ClusterSecretStore",
+        "name": "vault",
+        "found": true,
+        "vault": true,
+        "kvVersion": "v2"
+      },
+      "paths": [
+        {
+          "key": "registry/robot",
+          "mount": "kv",
+          "fields": [
+            "username",
+            "password"
+          ],
+          "whole": false
+        }
+      ],
+      "unlisted": []
+    }
+  ]
+}

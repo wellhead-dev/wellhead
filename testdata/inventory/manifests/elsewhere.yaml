@@ -1,0 +1,26 @@
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: legacy-app
+  namespace: team-b
+spec:
+  secretStoreRef: { name: elsewhere }
+  target: { name: legacy-app }
+  data:
+    - secretKey: config
+      remoteRef: { key: legacy/app }
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: cloud-token
+  namespace: team-a
+  annotations:
+    wellhead.dev/origin: projected
+spec:
+  secretStoreRef: { kind: SecretStore, name: cloud }
+  target: { name: cloud-token }
+  dataFrom:
+    - extract: { key: cloud/token }
+    - sourceRef:
+        generatorRef: { apiVersion: generators.external-secrets.io/v1alpha1, kind: Password, name: pw }

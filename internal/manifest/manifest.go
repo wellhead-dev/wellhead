@@ -1,4 +1,4 @@
-// Package manifest finds ExternalSecrets in plain, multi-document YAML files.
+// Package manifest finds ExternalSecrets, and the stores they read from, in plain, multi-document YAML files.
 package manifest
 
 import (
@@ -14,7 +14,7 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// Document is one ExternalSecret found in a file.
+// Document is one object found in a file.
 type Document struct {
 	Path   string
 	Line   int
@@ -44,10 +44,22 @@ func IsExternalSecret(obj map[string]any) bool {
 	return kind == "ExternalSecret" && strings.HasPrefix(api, "external-secrets.io/")
 }
 
+// IsStore reports whether an object is an External Secrets Operator SecretStore or ClusterSecretStore.
+func IsStore(obj map[string]any) bool {
+	kind, _ := obj["kind"].(string)
+	api, _ := obj["apiVersion"].(string)
+	return (kind == "SecretStore" || kind == "ClusterSecretStore") && strings.HasPrefix(api, "external-secrets.io/")
+}
+
 // Scan walks files and directories and returns every ExternalSecret in them. A file that is not valid
 // YAML is an error, never skipped: a check that quietly skips is how a missing value goes unnoticed.
 // Paths matching an exclude glob (matched against the slash-separated path and its base name) are left out.
 func Scan(paths, excludes []string) ([]Document, error) {
+	return ScanFor(paths, excludes, IsExternalSecret)
+}
+
+// ScanFor is Scan for every object keep accepts.
+func ScanFor(paths, excludes []string, keep func(map[string]any) bool) ([]Document, error) {
 	var docs []Document
 	var errs []error
 	for _, root := range paths {
@@ -70,7 +82,7 @@ func Scan(paths, excludes []string) ([]Document, error) {
 			if !isYAML(path) {
 				return nil
 			}
-			found, err := ScanFile(path)
+			found, err := scanFile(path, keep)
 			if err != nil {
 				errs = append(errs, err)
 				return nil
@@ -105,15 +117,23 @@ func excluded(path string, excludes []string) bool {
 
 // ScanFile returns the ExternalSecrets in one file.
 func ScanFile(path string) ([]Document, error) {
+	return scanFile(path, IsExternalSecret)
+}
+
+func scanFile(path string, keep func(map[string]any) bool) ([]Document, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
-	return Parse(path, data)
+	return parse(path, data, keep)
 }
 
 // Parse returns the ExternalSecrets in YAML data, including those inside a v1 List.
 func Parse(path string, data []byte) ([]Document, error) {
+	return parse(path, data, IsExternalSecret)
+}
+
+func parse(path string, data []byte, keep func(map[string]any) bool) ([]Document, error) {
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	var docs []Document
 	for {
@@ -131,7 +151,7 @@ func Parse(path string, data []byte) ([]Document, error) {
 			return nil, fmt.Errorf("%s:%d: %w", path, node.Line, err)
 		}
 		for _, o := range expand(obj) {
-			if IsExternalSecret(o) {
+			if keep(o) {
 				docs = append(docs, Document{Path: path, Line: line(&node), Object: o})
 			}
 		}

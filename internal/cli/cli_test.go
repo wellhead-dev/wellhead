@@ -58,15 +58,20 @@ func (f *fakeCluster) WaitReady(context.Context, string, string, time.Time, time
 }
 
 type fakeVault struct {
-	paths  map[string]*vault.Secret
-	meta   map[string]map[string]string
-	writes int
+	paths   map[string]*vault.Secret
+	meta    map[string]map[string]string
+	deleted map[string]bool
+	writes  int
+	cas     []int
 }
 
 func (f *fakeVault) Read(_ context.Context, mount, path string) (*vault.Secret, error) {
 	s, ok := f.paths[mount+"/"+path]
 	if !ok {
 		return nil, vault.ErrNotFound
+	}
+	if f.deleted[mount+"/"+path] {
+		return nil, &vault.NotLiveError{Version: s.Version}
 	}
 	cp := &vault.Secret{Data: map[string]string{}, Version: s.Version}
 	for k, v := range s.Data {
@@ -81,10 +86,12 @@ func (f *fakeVault) Write(_ context.Context, mount, path string, data map[string
 	if cur != nil {
 		curVersion = cur.Version
 	}
-	if version >= 0 && version != curVersion {
+	f.cas = append(f.cas, version)
+	if version != curVersion {
 		return 0, errors.New("check-and-set parameter did not match")
 	}
 	f.writes++
+	delete(f.deleted, mount+"/"+path)
 	f.paths[mount+"/"+path] = &vault.Secret{Data: data, Version: curVersion + 1}
 	return curVersion + 1, nil
 }
@@ -136,7 +143,7 @@ type harness struct {
 }
 
 func newHarness(es ...map[string]any) *harness {
-	h := &harness{cluster: &fakeCluster{es: map[string]map[string]any{}}, vault: &fakeVault{paths: map[string]*vault.Secret{}}, prompt: &fakePrompt{}}
+	h := &harness{cluster: &fakeCluster{es: map[string]map[string]any{}}, vault: &fakeVault{paths: map[string]*vault.Secret{}, deleted: map[string]bool{}}, prompt: &fakePrompt{}}
 	for _, e := range es {
 		meta := e["metadata"].(map[string]any)
 		h.cluster.es[meta["namespace"].(string)+"/"+meta["name"].(string)] = e
@@ -403,5 +410,29 @@ func TestSeedNothingMissing(t *testing.T) {
 	h.vault.paths["kv/apps/registry"] = &vault.Secret{Data: map[string]string{"username": "robot", "password": "p"}, Version: 1}
 	if code := h.run("seed", "apps/registry"); code != 0 || h.vault.writes != 0 {
 		t.Fatalf("exit %d", code)
+	}
+}
+
+func TestSeedFirstWriteIsCheckAndSetZero(t *testing.T) {
+	h := newHarness(registry(nil))
+	h.prompt.answers = []string{"robot", "correct-horse-battery"}
+	if code := h.run("seed", "--no-sync", "apps/registry"); code != 0 {
+		t.Fatalf("exit %d: %s", code, h.err.String())
+	}
+	if len(h.vault.cas) != 1 || h.vault.cas[0] != 0 {
+		t.Fatalf("a first write must create with cas 0, not skip check-and-set: sent %v", h.vault.cas)
+	}
+}
+
+func TestSeedOverADeletedVersionChecksAndSetsItsNumber(t *testing.T) {
+	h := newHarness(registry(nil))
+	h.vault.paths["kv/apps/registry"] = &vault.Secret{Data: map[string]string{"username": "old"}, Version: 3}
+	h.vault.deleted["kv/apps/registry"] = true
+	h.prompt.answers = []string{"robot", "correct-horse-battery"}
+	if code := h.run("seed", "--no-sync", "apps/registry"); code != 0 {
+		t.Fatalf("exit %d: %s", code, h.err.String())
+	}
+	if len(h.vault.cas) != 1 || h.vault.cas[0] != 3 {
+		t.Fatalf("sent %v", h.vault.cas)
 	}
 }

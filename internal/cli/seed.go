@@ -25,6 +25,7 @@ const maxFile = 1 << 20
 type pathPlan struct {
 	target
 	existing *vault.Secret
+	version  int
 	ask      []string
 }
 
@@ -99,12 +100,15 @@ func seed(ctx context.Context, args []string, d Deps, secrets *redact.Set) (int,
 	for _, t := range targets(vs, es) {
 		p := &pathPlan{target: t}
 		sec, err := vc.Read(ctx, t.mount, t.key)
+		var notLive *vault.NotLiveError
 		switch {
+		case errors.As(err, &notLive):
+			p.version = notLive.Version
 		case errors.Is(err, vault.ErrNotFound):
 		case err != nil:
 			return 2, err
 		default:
-			p.existing = sec
+			p.existing, p.version = sec, sec.Version
 			for _, v := range sec.Data {
 				secrets.Add(v)
 			}
@@ -177,17 +181,15 @@ func seed(ctx context.Context, args []string, d Deps, secrets *redact.Set) (int,
 			continue
 		}
 		data := map[string]string{}
-		version := -1
 		if p.existing != nil {
 			for k, v := range p.existing.Data {
 				data[k] = v
 			}
-			version = p.existing.Version
 		}
 		for k, v := range newValues[p.key] {
 			data[k] = v
 		}
-		ver, err := vc.Write(ctx, p.mount, p.key, data, version)
+		ver, err := vc.Write(ctx, p.mount, p.key, data, p.version)
 		if err != nil {
 			return 1, fmt.Errorf("write %s/%s: %w; nothing more written", p.mount, p.key, err)
 		}

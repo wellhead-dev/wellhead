@@ -100,3 +100,5 @@ Choices made against the draft this record started from: `store` carries `found`
 `unlisted` is always present; a KV v1 key keeps a `data/` segment, which is a real folder there.
 
 - 2026-12-02: accepted.
+- 2026-12-22: [ADR-0007](0007-purpose-says-what-a-value-is-for-and-lint-can-require-it.md) adds `purpose` to
+  every item, a string or `null`. No existing key changes, so `specVersion` stays `v1alpha1`.

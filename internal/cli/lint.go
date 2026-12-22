@@ -13,6 +13,7 @@ func lint(args []string, d Deps) (int, error) {
 	var stores, excludes multi
 	fs.Var(&stores, "store", "check only ExternalSecrets on this store name, as the chart's storeNames value does (repeatable)")
 	fs.Var(&excludes, "exclude", "leave out paths matching this glob (repeatable)")
+	requirePurpose := fs.Bool("require-purpose", false, "also report every ExternalSecret whose value a person enters and that has no wellhead.dev/purpose")
 	if err := fs.Parse(args); err != nil {
 		return 2, nil
 	}
@@ -35,7 +36,11 @@ func lint(args []string, d Deps) (int, error) {
 			continue
 		}
 		checked++
-		for _, v := range pol.Evaluate(doc.Object) {
+		found := pol.Evaluate(doc.Object)
+		if *requirePurpose {
+			found = append(found, withoutPurpose(doc.Object)...)
+		}
+		for _, v := range found {
 			violations++
 			_, _ = fmt.Fprintf(d.Stdout, "%s:%d: %s: %s\n", doc.Path, doc.Line, doc.Ref(), v.Message)
 		}
@@ -48,4 +53,14 @@ func lint(args []string, d Deps) (int, error) {
 		return 1, nil
 	}
 	return 0, nil
+}
+
+func withoutPurpose(obj map[string]any) []policy.Violation {
+	s, _ := spec.Parse(spec.Annotations(obj))
+	if !s.Origin.ByPerson() || s.Purpose != "" {
+		return nil
+	}
+	return []policy.Violation{{Rule: "require-purpose", Message: fmt.Sprintf("require-purpose: %s has origin %s, "+
+		"so a person enters it, but has no wellhead.dev/purpose saying what the value is for and what stops working without it",
+		name(obj), s.Origin)}}
 }

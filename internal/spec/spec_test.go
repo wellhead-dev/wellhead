@@ -37,6 +37,22 @@ func TestParse(t *testing.T) {
 	}
 }
 
+func TestParseFoldsPurpose(t *testing.T) {
+	s, err := spec.Parse(map[string]string{
+		"wellhead.dev/origin":  "minted",
+		"wellhead.dev/purpose": " The database login of the app;\n  without it\tthe app does not start.\n",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Purpose != "The database login of the app; without it the app does not start." {
+		t.Fatalf("got %q", s.Purpose)
+	}
+	if s, err = spec.Parse(map[string]string{"wellhead.dev/purpose": " \n "}); err != nil || s.Purpose != "" {
+		t.Fatalf("got %q, %v", s.Purpose, err)
+	}
+}
+
 func TestPaths(t *testing.T) {
 	es := map[string]any{
 		"metadata": map[string]any{"annotations": map[string]any{"wellhead.dev/fields": "username password"}},

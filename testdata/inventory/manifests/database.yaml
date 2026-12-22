@@ -5,6 +5,7 @@ metadata:
   namespace: team-a
   annotations:
     wellhead.dev/origin: minted
+    wellhead.dev/purpose: The database login of the app; without it the app does not start.
 spec:
   secretStoreRef: { kind: ClusterSecretStore, name: vault }
   target: { name: database }

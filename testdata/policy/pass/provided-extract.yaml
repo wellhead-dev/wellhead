@@ -5,6 +5,8 @@ metadata:
   namespace: default
   annotations:
     wellhead.dev/origin: provided
+    wellhead.dev/purpose: >-
+      Lets the sync job read the vendor's catalogue. Without it the job fails and prices go stale.
     wellhead.dev/how: Vendor console, API tokens, create a read-only token.
     wellhead.dev/docs: https://example.com/runbooks/vendor-token
     wellhead.dev/fields: username password

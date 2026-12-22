@@ -96,6 +96,34 @@ func TestMessagesNameTheOffenders(t *testing.T) {
 	}
 }
 
+func TestPurposeIsKnownAndOptionalForEveryOrigin(t *testing.T) {
+	p := load(t)
+	for _, origin := range []string{"provided", "preserve", "rolled", "minted", "projected"} {
+		ann := map[string]any{
+			"wellhead.dev/origin": origin,
+			"wellhead.dev/how":    "Vendor console, API tokens.",
+			"wellhead.dev/verify": "none",
+		}
+		es := map[string]any{
+			"apiVersion": "external-secrets.io/v1",
+			"kind":       "ExternalSecret",
+			"metadata":   map[string]any{"name": "vendor", "annotations": ann},
+		}
+		if vs := p.Evaluate(es); len(vs) != 0 {
+			t.Errorf("%s without a purpose: %v", origin, vs)
+		}
+		ann["wellhead.dev/purpose"] = "Sends the invoices; without it they queue."
+		if vs := p.Evaluate(es); len(vs) != 0 {
+			t.Errorf("%s with a purpose: %v", origin, vs)
+		}
+		ann["wellhead.dev/purpsoe"] = "A typo."
+		vs := p.Evaluate(es)
+		if len(vs) != 1 || !strings.HasSuffix(vs[0].Message, "unknown annotations: wellhead.dev/purpsoe") {
+			t.Errorf("%s with a typo: WH013 must name the typo only, got %v", origin, vs)
+		}
+	}
+}
+
 func TestAnExternalSecretWithoutMetadataIsReportedNotPanicking(t *testing.T) {
 	p := load(t)
 	vs := p.Evaluate(map[string]any{"apiVersion": "external-secrets.io/v1", "kind": "ExternalSecret"})

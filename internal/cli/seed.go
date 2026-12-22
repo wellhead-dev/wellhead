@@ -123,6 +123,9 @@ func seed(ctx context.Context, args []string, d Deps, secrets *redact.Set) (int,
 		}
 	}
 	_, _ = fmt.Fprintf(d.Stderr, "%s (%s)\n", ref, s.Origin)
+	if s.Purpose != "" {
+		_, _ = fmt.Fprintf(d.Stderr, "  %s\n", s.Purpose)
+	}
 	if s.How != "" {
 		_, _ = fmt.Fprintf(d.Stderr, "  %s\n", s.How)
 	}

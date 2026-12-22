@@ -98,13 +98,13 @@ validations:
   - id: WH013
     expression: >-
       variables.ann.all(k, !k.startsWith('wellhead.dev/') || k in ['wellhead.dev/origin',
-      'wellhead.dev/how', 'wellhead.dev/docs', 'wellhead.dev/fields', 'wellhead.dev/plain',
+      'wellhead.dev/purpose', 'wellhead.dev/how', 'wellhead.dev/docs', 'wellhead.dev/fields', 'wellhead.dev/plain',
       'wellhead.dev/generate', 'wellhead.dev/verify', 'wellhead.dev/expires', 'wellhead.dev/lifetime',
       'wellhead.dev/rotate-on-compromise'] || k.matches('^wellhead[.]dev/verify[.][a-z0-9-]+[.][A-Za-z0-9_.-]+$'))
     messageExpression: >-
       'WH013: ' + variables.name + ' carries unknown annotations: ' +
       variables.ann.filter(k, k.startsWith('wellhead.dev/') && !(k in ['wellhead.dev/origin',
-      'wellhead.dev/how', 'wellhead.dev/docs', 'wellhead.dev/fields', 'wellhead.dev/plain',
+      'wellhead.dev/purpose', 'wellhead.dev/how', 'wellhead.dev/docs', 'wellhead.dev/fields', 'wellhead.dev/plain',
       'wellhead.dev/generate', 'wellhead.dev/verify', 'wellhead.dev/expires', 'wellhead.dev/lifetime',
       'wellhead.dev/rotate-on-compromise']) && !k.matches('^wellhead[.]dev/verify[.][a-z0-9-]+[.][A-Za-z0-9_.-]+$')).join(', ')
   - id: WH014

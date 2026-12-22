@@ -5,6 +5,9 @@ metadata:
   namespace: team-a
   annotations:
     wellhead.dev/origin: provided
+    wellhead.dev/purpose: >-
+      Charges customers and checks the provider's webhooks.
+      Without it every checkout fails.
     wellhead.dev/how: Payment provider dashboard, developers, API keys.
     wellhead.dev/fields: api_key webhook_secret
     wellhead.dev/verify: none

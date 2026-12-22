@@ -22,6 +22,7 @@ type inventoryItem struct {
 	File      string          `json:"file"`
 	Line      int             `json:"line"`
 	Origin    *string         `json:"origin"`
+	Purpose   *string         `json:"purpose"`
 	Store     inventoryStore  `json:"store"`
 	Paths     []inventoryPath `json:"paths"`
 	Unlisted  []string        `json:"unlisted"`
@@ -100,6 +101,9 @@ func inventory(args []string, d Deps) (int, error) {
 		if s.Origin != "" {
 			o := string(s.Origin)
 			item.Origin = &o
+		}
+		if s.Purpose != "" {
+			item.Purpose = &s.Purpose
 		}
 		var mount *string
 		vsVersion := ""

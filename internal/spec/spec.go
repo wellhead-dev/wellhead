@@ -42,6 +42,7 @@ type Check struct {
 // Spec is what the annotations of one ExternalSecret declare.
 type Spec struct {
 	Origin             Origin
+	Purpose            string
 	How                string
 	Docs               string
 	Fields             []string
@@ -64,7 +65,8 @@ var lifetimeRE = regexp.MustCompile(`^([1-9][0-9]*)([hdw])$`)
 func Parse(ann map[string]string) (Spec, error) {
 	s := Spec{
 		Origin:   Origin(ann[Prefix+"origin"]),
-		How:      strings.Join(strings.Fields(ann[Prefix+"how"]), " "),
+		Purpose:  fold(ann[Prefix+"purpose"]),
+		How:      fold(ann[Prefix+"how"]),
 		Docs:     ann[Prefix+"docs"],
 		Fields:   List(ann[Prefix+"fields"]),
 		Plain:    set(List(ann[Prefix+"plain"])),
@@ -127,6 +129,10 @@ func List(v string) []string {
 		}
 	}
 	return out
+}
+
+func fold(v string) string {
+	return strings.Join(strings.Fields(v), " ")
 }
 
 func set(items []string) map[string]bool {

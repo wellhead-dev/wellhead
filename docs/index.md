@@ -2,7 +2,8 @@
 
 - [README](../README.md): what wellhead is, quickstart and the annotation table.
 - [Spec v1alpha1](adrs/0001-an-externalsecret-declares-where-its-value-comes-from.md): every annotation,
-  origin and rule, and why.
+  origin and rule, and why. [ADR-0007](adrs/0007-purpose-says-what-a-value-is-for-and-lint-can-require-it.md)
+  adds `wellhead.dev/purpose`.
 - [Verifiers](verifiers.md): the check kinds and their parameters.
 - [Releasing](releasing.md): branches, tags, the seed tag, and how to verify a download.
 - [Decisions](adrs/README.md): the ADR ledger.

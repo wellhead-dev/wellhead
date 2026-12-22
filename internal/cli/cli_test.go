@@ -289,6 +289,72 @@ func TestLintFixtures(t *testing.T) {
 	}
 }
 
+func TestLintRequirePurpose(t *testing.T) {
+	const pass = "../../testdata/policy/pass"
+	h := newHarness()
+	if code := h.run("lint", "--require-purpose", pass); code != 1 {
+		t.Fatalf("exit %d\n%s%s", code, h.out.String(), h.err.String())
+	}
+	out := h.out.String()
+	want := pass + "/rolled-bootstrap.yaml:1: default/rolled-bootstrap: require-purpose: rolled-bootstrap has origin rolled, " +
+		"so a person enters it, but has no wellhead.dev/purpose saying what the value is for and what stops working without it\n"
+	if !strings.Contains(out, want) {
+		t.Errorf("output lacks %q:\n%s", want, out)
+	}
+	for _, name := range []string{"github-app", "provided-property", "preserve-generated"} {
+		if !strings.Contains(out, "default/"+name+": require-purpose: ") {
+			t.Errorf("%s has no purpose and is not reported:\n%s", name, out)
+		}
+	}
+	for _, name := range []string{"provided-extract", "minted-by-job", "projected-shared"} {
+		if strings.Contains(out, "default/"+name+":") {
+			t.Errorf("%s must not be reported:\n%s", name, out)
+		}
+	}
+	if !strings.Contains(h.err.String(), "7 ExternalSecrets checked against spec v1alpha1, 4 violations") {
+		t.Errorf("got %s", h.err.String())
+	}
+}
+
+func TestLintRequirePurposeRespectsStoreAndExclude(t *testing.T) {
+	const pass = "../../testdata/policy/pass"
+	h := newHarness()
+	if code := h.run("lint", "--require-purpose", "--store", "elsewhere", pass); code != 0 || h.out.Len() != 0 {
+		t.Fatalf("--store must leave out other stores: exit %d\n%s", code, h.out.String())
+	}
+	h = newHarness()
+	if code := h.run("lint", "--require-purpose", "--store", "vault", "--exclude", "github-app.yaml", pass); code != 1 {
+		t.Fatalf("exit %d", code)
+	}
+	if out := h.out.String(); strings.Contains(out, "github-app") || !strings.Contains(out, "default/provided-property: require-purpose: ") {
+		t.Fatalf("--exclude must leave out github-app.yaml only:\n%s", out)
+	}
+}
+
+func TestLintRequirePurposeRefusesABlankPurpose(t *testing.T) {
+	dir := t.TempDir()
+	es := `apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: vendor
+  annotations:
+    wellhead.dev/origin: provided
+    wellhead.dev/purpose: "  "
+    wellhead.dev/how: Vendor console, API tokens.
+    wellhead.dev/verify: none
+`
+	if err := os.WriteFile(filepath.Join(dir, "x.yaml"), []byte(es), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	h := newHarness()
+	if code := h.run("lint", dir); code != 0 {
+		t.Fatalf("without the flag a blank purpose is no violation: exit %d\n%s", code, h.out.String())
+	}
+	if code := h.run("lint", "--require-purpose", dir); code != 1 || !strings.Contains(h.out.String(), "vendor: require-purpose: ") {
+		t.Fatalf("exit %d\n%s", code, h.out.String())
+	}
+}
+
 func TestLintUnparsableFileIsAnError(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "x.yaml"), []byte("a: [b"), 0o600); err != nil {
@@ -361,6 +427,26 @@ func TestSeedAsksOnlyWhatIsMissingVerifiesWritesAndSyncs(t *testing.T) {
 	}
 	if strings.Contains(h.err.String()+h.out.String(), "correct-horse-battery") {
 		t.Fatal("a value was printed")
+	}
+}
+
+func TestSeedShowsThePurposeAboveHow(t *testing.T) {
+	const how = "  Registry, robot accounts, create one with pull rights.\n"
+	h := newHarness(registry(map[string]string{"wellhead.dev/purpose": "Pulls the app's images;\n  without it new pods do not start."}))
+	h.prompt.answers = []string{"robot", "correct-horse-battery"}
+	if code := h.run("seed", "--no-sync", "apps/registry"); code != 0 {
+		t.Fatalf("exit %d: %s", code, h.err.String())
+	}
+	if want := "apps/registry (provided)\n  Pulls the app's images; without it new pods do not start.\n" + how; !strings.Contains(h.err.String(), want) {
+		t.Fatalf("output lacks %q:\n%s", want, h.err.String())
+	}
+	h = newHarness(registry(nil))
+	h.prompt.answers = []string{"robot", "correct-horse-battery"}
+	if code := h.run("seed", "--no-sync", "apps/registry"); code != 0 {
+		t.Fatalf("exit %d: %s", code, h.err.String())
+	}
+	if want := "apps/registry (provided)\n" + how; !strings.Contains(h.err.String(), want) {
+		t.Fatalf("without a purpose nothing may stand above how:\n%s", h.err.String())
 	}
 }
 
@@ -791,6 +877,12 @@ func TestInventoryTable(t *testing.T) {
 		if !strings.Contains(h.out.String(), want) {
 			t.Errorf("table lacks %q:\n%s", want, h.out.String())
 		}
+	}
+	if head := strings.Fields(strings.SplitN(h.out.String(), "\n", 2)[0]); strings.Join(head, " ") != "EXTERNALSECRET ORIGIN STORE MOUNT KEY FIELD" {
+		t.Errorf("table columns %v", head)
+	}
+	if strings.Contains(h.out.String(), "checkout") {
+		t.Errorf("the purpose belongs in the JSON, not in the table:\n%s", h.out.String())
 	}
 }
 

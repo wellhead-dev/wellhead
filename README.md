@@ -28,6 +28,7 @@ ExternalSecrets. wellhead does, with annotations on the ExternalSecret itself.
 | Annotation | Value |
 | --- | --- |
 | `wellhead.dev/origin` | **Required.** `provided` (a person supplies it), `preserve` (provided or generated once, never regenerated), `rolled` (provided once, then a controller rotates it), `minted` (a controller in the cluster writes it), `projected` (another ExternalSecret seeds the path) |
+| `wellhead.dev/purpose` | What the value is for and what stops working without it, one paragraph. Optional; `wellhead lint --require-purpose` asks for it when a person enters the value |
 | `wellhead.dev/how` | Where a person gets the value, one paragraph. Required for `provided`, `preserve`, `rolled` |
 | `wellhead.dev/docs` | An `https://` URL |
 | `wellhead.dev/fields` | Field names at the path, space-separated; needed with `dataFrom.extract` |
@@ -41,7 +42,9 @@ ExternalSecrets. wellhead does, with annotations on the ExternalSecret itself.
 
 Values are flat strings because admission CEL cannot parse JSON inside an annotation. The rules
 (WH001 to WH015) and the reasoning are in
-[ADR-0001](docs/adrs/0001-an-externalsecret-declares-where-its-value-comes-from.md).
+[ADR-0001](docs/adrs/0001-an-externalsecret-declares-where-its-value-comes-from.md); `purpose` was added
+by [ADR-0007](docs/adrs/0007-purpose-says-what-a-value-is-for-and-lint-can-require-it.md), and a chart or
+CLI from before it reports the key as unknown (WH013), so upgrade both before you use it.
 
 ```yaml
 apiVersion: external-secrets.io/v1
@@ -51,6 +54,7 @@ metadata:
   namespace: apps
   annotations:
     wellhead.dev/origin: provided
+    wellhead.dev/purpose: Pulls the images of the apps. Without it new pods do not start.
     wellhead.dev/how: Registry, robot accounts, create one with pull rights on the apps project.
     wellhead.dev/fields: username password
     wellhead.dev/plain: username
@@ -77,6 +81,9 @@ Lint manifests in CI; the exit status is 1 when a rule is broken:
 wellhead lint kubernetes/
 ```
 
+Add `--require-purpose` to also report every `provided`, `preserve` or `rolled` ExternalSecret without a
+`wellhead.dev/purpose`. The admission policy never asks for one.
+
 List the vault paths the ExternalSecrets read, from the same manifests, for a tool that writes vault
 policies or tracks owners. It needs no cluster and no vault; the mount comes from a `SecretStore` or
 `ClusterSecretStore` found under the same paths, or is `null`:
@@ -86,7 +93,12 @@ wellhead inventory --origin provided -o json kubernetes/ | jq '.items[].paths[]'
 ```
 
 The JSON carries `specVersion`; its shape is in
-[ADR-0006](docs/adrs/0006-inventory-lists-vault-paths-from-manifests-as-versioned-json.md).
+[ADR-0006](docs/adrs/0006-inventory-lists-vault-paths-from-manifests-as-versioned-json.md). Each item also
+has the `purpose`, so the same file can say what every secret does:
+
+```sh
+wellhead inventory -o json kubernetes/ | jq -r '.items[] | "\(.namespace)/\(.name): \(.purpose // "no purpose given")"'
+```
 
 Find what the vault does not hold, reading every path and field from the vault itself:
 
@@ -95,8 +107,8 @@ export VAULT_ADDR=https://vault.example.com VAULT_TOKEN=...   # or BAO_ADDR and 
 wellhead missing            # add --verify to run each check on the values that exist
 ```
 
-Seed one ExternalSecret. wellhead shows `how`, asks each missing field without echo (`plain` fields
-are shown), runs the checks, writes with check-and-set, records `seeded-by`, `seeded-at` and
+Seed one ExternalSecret. wellhead shows `purpose` and `how`, asks each missing field without echo
+(`plain` fields are shown), runs the checks, writes with check-and-set, records `seeded-by`, `seeded-at` and
 `expires` as KV custom metadata, then forces ESO to sync and waits for Ready:
 
 ```sh

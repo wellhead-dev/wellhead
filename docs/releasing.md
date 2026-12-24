@@ -25,16 +25,35 @@ The first release's notes then cover the whole history up to it, once.
 
 ## What a release publishes
 
-The `Release` workflow runs semantic-release and hands the new tag to `Publish`, which:
+The `Release` workflow runs semantic-release and hands the new tag to `Publish`, which runs two jobs side
+by side. Each runs `mise run verify` on the tag first.
 
-1. runs `mise run verify` on the tag;
-2. builds `wellhead` for linux and darwin on amd64 and arm64 with GoReleaser, writes `checksums.txt`
-   and an SPDX SBOM per archive, signs `checksums.txt` keylessly (`checksums.txt.sigstore.json`), and
-   attaches everything to the GitHub release;
-3. packages the chart at the tag's version, pushes it to `oci://ghcr.io/wellhead-dev/charts/wellhead`
-   and signs it by digest.
+- `binaries` builds `wellhead` for linux and darwin on amd64 and arm64 with GoReleaser, writes
+  `checksums.txt` and an SPDX SBOM per archive, signs `checksums.txt` keylessly
+  (`checksums.txt.sigstore.json`), and attaches everything to the GitHub release.
+- `chart` packages the chart at the tag's version, pushes it to
+  `oci://ghcr.io/wellhead-dev/charts/wellhead` and signs it by digest. GHCR can answer `not found` for a
+  manifest it has just accepted, so [push-chart.sh](../scripts/push-chart.sh) then pushes again, at most
+  10 times, 15 seconds apart. Any other refusal stops the job at once, with Helm's error in the log.
 
-A failed publish is rerun with the `Publish` workflow's manual trigger and the tag.
+## Repair a failed publish
+
+Use "Re-run failed jobs" on the failed run. It repeats only the job that failed, with the workflow and
+push script of that run's commit.
+
+When the run is too old to repeat, or the repair needs a newer workflow, run `Publish` by hand with the
+tag and only the part that is missing:
+
+```sh
+gh workflow run publish.yml --ref development -f tag=v0.1.0 -f artifacts=chart
+```
+
+- `artifacts=binaries` stops when the release already holds one of its files, because GoReleaser does not
+  replace a published file. If an upload stopped halfway, delete that release's files first, then repeat it.
+- `artifacts=chart` pushes the version again. Use it only for a version that is missing or unsigned: a
+  chart that is already published would get a new digest.
+- The tag supplies the chart and the toolchain; the workflow's own commit supplies the push script, so a
+  tag from before the script existed can be repaired too.
 
 ## Verify a download
 

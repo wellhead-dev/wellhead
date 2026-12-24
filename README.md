@@ -277,6 +277,18 @@ Next to those keys `seed` keeps a field record: `seeded-fields`, the top-level f
 after its write, and `seeded-version`, the KV version that write made. The record counts only while
 `seeded-version` is the path's current version.
 
+`--rotate` asks every field again. To replace one value and keep the rest, name it with `--field`, which can
+be repeated:
+
+```sh
+wellhead seed --rotate --field api_key apps/payments
+```
+
+The other fields stay as they are and the checks run on the new and the kept values together. The write
+updates `seeded-by`, `seeded-at` and `expires` like any other. There is one `expires` for the whole path, so
+a `lifetime` counts again from this write, also for the values that stayed. A name the ExternalSecret does
+not read is an error that lists the names it does read.
+
 A person who may put a value in the vault but not read it back can seed too, with a policy like this
 one:
 
@@ -292,7 +304,9 @@ are kept. Pass `--write-only` to skip the read and the denied request it leaves 
 Without read access `seed` asks only the fields a current record lacks, refuses a live path without a
 current record unless `--rotate` is given, and never writes over a `preserve` or `rolled` value it
 cannot see. `missing` reports such fields as `unknown`, which does not change its exit status. Writing
-over a deleted or destroyed version also needs `update` on the data path. The reasoning is in
+over a deleted or destroyed version also needs `update` on the data path. `--rotate --field` patches only
+the fields you name, but a check that also needs another field cannot decide then: wellhead asks whether to
+write anyway, or writes nothing when there is no terminal. The reasoning is in
 [ADR-0005](docs/adrs/0005-seed-writes-without-reading-from-metadata-and-a-field-record.md).
 
 Install the admission policy (Kubernetes 1.30 or newer, Helm 3.8 or newer). It warns and audits by

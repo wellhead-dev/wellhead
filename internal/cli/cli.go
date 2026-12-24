@@ -28,7 +28,7 @@ type Cluster interface {
 // Vault is the part of the KV v2 API wellhead uses.
 type Vault interface {
 	Read(ctx context.Context, mount, path string) (*vault.Secret, error)
-	Write(ctx context.Context, mount, path string, data map[string]string, version int) (int, error)
+	Write(ctx context.Context, mount, path string, data map[string]any, version int) (int, error)
 	Patch(ctx context.Context, mount, path string, data map[string]string, version int) (int, error)
 	Metadata(ctx context.Context, mount, path string) (*vault.Metadata, error)
 	MergeMetadata(ctx context.Context, mount, path string, custom map[string]string) error
@@ -64,7 +64,8 @@ Usage:
   wellhead inventory [--origin ORIGIN]... [--store NAME]... [--exclude GLOB]... [-o table|json] [PATH]...
   wellhead missing [--namespace NS] [--verify] [--all] [--write-only]
                    [--mount STORE=MOUNT]... [--exclude GLOB]... [PATH|-]...
-  wellhead seed [--rotate] [--write-only] [--no-sync] [--timeout 2m] NAMESPACE/NAME [FIELD=@FILE]...
+  wellhead seed [--rotate [--field NAME]...] [--write-only] [--no-sync] [--timeout 2m]
+                NAMESPACE/NAME [FIELD=@FILE]...
   wellhead version
 
 lint and inventory read manifests on disk only. missing reads the manifests at PATH, or standard input for

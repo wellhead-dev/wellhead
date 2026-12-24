@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -27,6 +28,7 @@ type pathPlan struct {
 	existing   *vault.Secret
 	version    int
 	writeOnly  bool
+	named      bool
 	metaExists bool
 	live       bool
 	recorded   map[string]string
@@ -36,6 +38,8 @@ type pathPlan struct {
 func seed(ctx context.Context, args []string, d Deps, secrets *redact.Set) (int, error) {
 	fs := flags("seed", d)
 	rotate := fs.Bool("rotate", false, "ask for every field again, not only the missing ones (refused for preserve and rolled)")
+	var named multi
+	fs.Var(&named, "field", "with --rotate: ask for this field only and keep the others as they are (repeatable)")
 	noSync := fs.Bool("no-sync", false, "do not force External Secrets Operator to sync afterwards")
 	timeout := fs.Duration("timeout", 2*time.Minute, "how long to wait for the ExternalSecret to become Ready")
 	writeOnly := fs.Bool("write-only", false, "the token may write values but not read them: decide from metadata and write only the asked fields, without a denied read in the audit log")
@@ -47,6 +51,9 @@ func seed(ctx context.Context, args []string, d Deps, secrets *redact.Set) (int,
 	}
 	if fs.NArg() < 1 {
 		return 2, errors.New("seed needs NAMESPACE/NAME")
+	}
+	if len(named) > 0 && !*rotate {
+		return 2, errors.New("--field goes with --rotate: it names the fields to replace")
 	}
 	ns, name, err := splitRef(fs.Arg(0))
 	if err != nil {
@@ -92,6 +99,13 @@ func seed(ctx context.Context, args []string, d Deps, secrets *redact.Set) (int,
 	if *rotate && (s.Origin == spec.Preserve || s.Origin == spec.Rolled) {
 		return 1, fmt.Errorf("%s is %s; wellhead never overwrites it", ref, s.Origin)
 	}
+	if reads := spec.FieldsOf(es); len(reads) > 0 {
+		for _, f := range named {
+			if !slices.Contains(reads, f) {
+				return 2, fmt.Errorf("--field takes a field %s reads: %s", ref, strings.Join(reads, ", "))
+			}
+		}
+	}
 	st := &stores{cluster: cluster, cache: map[string]storeResult{}}
 	vs, reason, err := st.vault(ctx, es)
 	if err != nil {
@@ -106,7 +120,7 @@ func seed(ctx context.Context, args []string, d Deps, secrets *redact.Set) (int,
 		if len(t.fields) == 0 {
 			return 1, fmt.Errorf("%s reads all of %s/%s; list its fields in wellhead.dev/fields", ref, t.mount, t.key)
 		}
-		p, code, err := plan(ctx, d, vc, t, s, ref, *rotate, *writeOnly, secrets)
+		p, code, err := plan(ctx, d, vc, t, s, ref, *rotate, named, *writeOnly, secrets)
 		if err != nil {
 			return code, err
 		}
@@ -212,8 +226,8 @@ func seed(ctx context.Context, args []string, d Deps, secrets *redact.Set) (int,
 	return sync(ctx, d, cluster, ns, name, *timeout)
 }
 
-func plan(ctx context.Context, d Deps, vc Vault, t target, s spec.Spec, ref string, rotate, writeOnly bool, secrets *redact.Set) (*pathPlan, int, error) {
-	p := &pathPlan{target: t, writeOnly: writeOnly}
+func plan(ctx context.Context, d Deps, vc Vault, t target, s spec.Spec, ref string, rotate bool, named []string, writeOnly bool, secrets *redact.Set) (*pathPlan, int, error) {
+	p := &pathPlan{target: t, writeOnly: writeOnly, named: len(named) > 0}
 	if !writeOnly {
 		sec, err := vc.Read(ctx, t.mount, t.key)
 		var notLive *vault.NotLiveError
@@ -243,6 +257,9 @@ func plan(ctx context.Context, d Deps, vc Vault, t target, s spec.Spec, ref stri
 		have = p.existing.Data
 	}
 	for _, f := range t.fields {
+		if p.named && !slices.Contains(named, f) {
+			continue
+		}
 		if rotate || have == nil || !present(have, f) {
 			p.ask = append(p.ask, f)
 		}
@@ -282,9 +299,11 @@ func (p *pathPlan) fromMetadata(ctx context.Context, vc Vault, s spec.Spec, ref 
 func (p *pathPlan) write(ctx context.Context, vc Vault, values map[string]string) (int, []string, error) {
 	switch {
 	case p.existing != nil:
-		data := map[string]string{}
-		for k, v := range p.existing.Data {
-			data[k] = v
+		data := anyValues(p.existing.Data)
+		if p.named {
+			for k, v := range p.existing.Typed {
+				data[k] = v
+			}
 		}
 		for k, v := range values {
 			data[k] = v
@@ -305,7 +324,7 @@ func (p *pathPlan) write(ctx context.Context, vc Vault, values map[string]string
 		}
 		return ver, sortedKeys(known), err
 	}
-	ver, err := vc.Write(ctx, p.mount, p.key, values, p.version)
+	ver, err := vc.Write(ctx, p.mount, p.key, anyValues(values), p.version)
 	if p.writeOnly && errors.Is(err, vault.ErrPermissionDenied) {
 		need := "create"
 		if p.metaExists {
@@ -483,7 +502,15 @@ func sync(ctx context.Context, d Deps, cluster Cluster, ns, name string, timeout
 	return 0, nil
 }
 
-func sortedKeys(m map[string]string) []string {
+func anyValues(m map[string]string) map[string]any {
+	out := make(map[string]any, len(m))
+	for k, v := range m {
+		out[k] = v
+	}
+	return out
+}
+
+func sortedKeys[V any](m map[string]V) []string {
 	out := make([]string, 0, len(m))
 	for k := range m {
 		out = append(out, k)

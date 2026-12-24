@@ -67,9 +67,10 @@ Usage:
   wellhead seed [--rotate] [--write-only] [--no-sync] [--timeout 2m] NAMESPACE/NAME [FIELD=@FILE]...
   wellhead version
 
-lint and inventory read manifests on disk only. missing reads the manifests at PATH, or on standard input
-for -, and without either the cluster. missing and seed read the cluster from KUBECONFIG and the vault from VAULT_ADDR and VAULT_TOKEN (or BAO_ADDR and BAO_TOKEN); a token that may write a path
-but not read it works too. Exit status: 0 clean, 1 findings, 2 usage or connection errors.
+lint and inventory read manifests on disk only. missing reads the manifests at PATH, or standard input for
+-, and without either the cluster. The cluster comes from KUBECONFIG, the vault from VAULT_ADDR and
+VAULT_TOKEN (or BAO_ADDR and BAO_TOKEN); a token that may write a path but not read it works too. Exit
+status: 0 clean, 1 findings, 2 usage or connection errors, or an ExternalSecret missing could not check.
 `
 
 // Run runs one command and returns its exit status.

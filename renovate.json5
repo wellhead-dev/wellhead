@@ -90,6 +90,11 @@
       automerge: false,
     },
     {
+      description: 'The releases are tagged v2.x.y and scripts/admission-test.sh adds the v itself, so ESO_VERSION holds the number alone.',
+      matchPackageNames: ['external-secrets/external-secrets'],
+      extractVersion: '^v(?<version>.+)$',
+    },
+    {
       description: 'Newer versions change what the release notes say (ADR-0012), so taking one starts with a tick on the dashboard.',
       matchPackageNames: ['conventional-changelog-conventionalcommits'],
       groupName: null,

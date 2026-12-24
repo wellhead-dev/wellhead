@@ -71,9 +71,33 @@ jobs:
         run: mise exec -- kind create cluster --name wellhead --image "$NODE_IMAGE" --wait 180s
       - name: The API server warns about, then refuses, each fail fixture by its own rule and admits every pass fixture
         run: mise run admission
+  openbao:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      openbao:
+        image: ghcr.io/openbao/openbao:2.7.4@sha256:6e7c059d654591ae0bc342e9d86d7f8e8c63ecc3353d1b7ea9087da302969908
+        env:
+          BAO_DEV_ROOT_TOKEN_ID: disposable-root
+        ports:
+          - 127.0.0.1:8200:8200
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@7a4e45a543138629540c9a1616d08632b893e492 # v5.0.1
+        with:
+          version: 2026.9.18
+          cache: false
+      - run: mise run setup
+      - name: seed, missing and --write-only do what the docs say on a real OpenBao
+        env:
+          BAO_ADDR: http://127.0.0.1:8200
+          BAO_TOKEN: disposable-root
+        run: mise exec -- bash scripts/openbao-test.sh
   gate:
     if: always()
-    needs: [verify, dco, admission]
+    needs: [verify, dco, admission, openbao]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

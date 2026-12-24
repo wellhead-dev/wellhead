@@ -138,3 +138,5 @@ Choices made against the draft this record started from, and why:
   matching the Fields column of the verifier reference) decides it before the check runs, rather than
   reading meaning into a rejection.
 - 2026-12-02: accepted.
+- 2026-12-24: [ADR-0008](0008-missing-warns-about-an-expiry-stored-in-the-vault.md): where `seed` left a stale
+  record in place, it now removes it. Readers of the record see the same: no current record.

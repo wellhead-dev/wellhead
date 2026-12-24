@@ -29,7 +29,9 @@ instead of rejecting a value that is fine, and goes through the same confirm-or-
 
 When a check reports an expiry, `seed` stores it as the `expires` custom metadata of the vault path and
 warns when it is less than 14 days away. Without one, `wellhead.dev/expires` or `wellhead.dev/lifetime`
-sets it.
+sets it. `missing` shows a value whose stored date is less than 14 days away as `expiring`, and past it as
+`expired`; with `--verify`, a date the issuer reports now goes before the stored one. Neither changes the
+exit status.
 
 ## Example: a GitHub App
 

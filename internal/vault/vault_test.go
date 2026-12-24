@@ -23,7 +23,7 @@ type kv struct {
 }
 
 func (k *kv) md() map[string]any {
-	md := map[string]any{"version": k.version, "deletion_time": k.deletion, "destroyed": false}
+	md := map[string]any{"version": k.version, "deletion_time": k.deletion, "destroyed": false, "custom_metadata": k.custom}
 	if k.deleted {
 		md["deletion_time"] = "2026-10-01T00:00:00Z"
 	}
@@ -156,11 +156,14 @@ func TestWriteIsCheckAndSet(t *testing.T) {
 }
 
 func TestMergeMetadataKeepsOtherKeys(t *testing.T) {
-	store := &kv{custom: map[string]string{"owner": "team-a", "seeded-at": "old"}}
+	store := &kv{custom: map[string]string{"owner": "team-a", "seeded-at": "old", "expires": "old"}}
 	srv := httptest.NewServer(store.handler(t))
 	defer srv.Close()
-	if err := client(srv, "root").MergeMetadata(context.Background(), "kv", "apps/demo", map[string]string{"seeded-at": "new", "seeded-by": "alice"}); err != nil {
+	if err := client(srv, "root").MergeMetadata(context.Background(), "kv", "apps/demo", map[string]string{"seeded-at": "new", "seeded-by": "alice", "expires": ""}); err != nil {
 		t.Fatal(err)
+	}
+	if _, ok := store.custom["expires"]; ok {
+		t.Fatalf("an empty value must remove its key: %v", store.custom)
 	}
 	if store.custom["owner"] != "team-a" || store.custom["seeded-at"] != "new" || store.custom["seeded-by"] != "alice" {
 		t.Fatalf("got %v", store.custom)
@@ -270,5 +273,15 @@ func TestMetadata(t *testing.T) {
 	m, err = c.Metadata(context.Background(), "kv", "apps/demo")
 	if err != nil || m.CurrentVersion != 7 || m.Live {
 		t.Fatalf("deleted: got %+v, %v", m, err)
+	}
+}
+
+func TestReadCarriesCustomMetadata(t *testing.T) {
+	store := &kv{data: map[string]any{"token": "x"}, version: 1, custom: map[string]string{"expires": "2027-01-01T00:00:00Z"}}
+	srv := httptest.NewServer(store.handler(t))
+	defer srv.Close()
+	s, err := client(srv, "root").Read(context.Background(), "kv", "apps/demo")
+	if err != nil || s.Custom["expires"] != "2027-01-01T00:00:00Z" {
+		t.Fatalf("got %+v, %v", s, err)
 	}
 }

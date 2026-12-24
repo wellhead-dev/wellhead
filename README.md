@@ -1,24 +1,46 @@
 # wellhead
 
-wellhead makes every [External Secrets Operator](https://external-secrets.io/) `ExternalSecret`
-declare where its value comes from, so a missing value is found, seeded by a person with a check
-before it is written, and enforced in CI and at admission.
+Which secrets are missing, before you install?
+
+```sh
+helm template my-chart | wellhead missing --mount vault=secret -
+```
+
+```text
+EXTERNALSECRET  ORIGIN  PATH                  FIELD     STATE    DETAIL
+shop/database   -       secret/shop/database  password  missing  no wellhead.dev/origin; nobody knows who writes it
+shop/registry   -       secret/shop/registry  *         missing  no wellhead.dev/origin; nobody knows who writes it
+3 fields: 2 missing, 0 rejected, 0 unknown, 1 ok
+2 ExternalSecrets in the manifests, 0 not checked
+```
+
+`wellhead missing` reads the [External Secrets Operator](https://external-secrets.io/) `ExternalSecret`s in
+your manifests, looks each path and field up in your vault, and lists what is not there. It needs no
+cluster and no changes to your manifests, and it never prints a value. The exit status is 1 when something
+is missing, so it can stop a CI job.
+
+When you want more than the list, annotate an ExternalSecret with where its value comes from. Then
+`wellhead seed` can ask a person for the value and test it before it is written, and `wellhead lint` and an
+admission policy can require the annotations.
 
 **Status: alpha.** The annotation spec is `v1alpha1` and may change before v1.
 [Releases](https://github.com/wellhead-dev/wellhead/releases) lists what each version changed.
 
-| Part | Works with |
-| --- | --- |
-| `wellhead lint`, `wellhead inventory` and the admission policy | ExternalSecrets on any store |
-| `wellhead missing` and `wellhead seed` | Vault and OpenBao, KV version 2 |
+| Part | Works with | Needs annotations |
+| --- | --- | --- |
+| `wellhead missing` | Vault and OpenBao, KV version 2 | No |
+| `wellhead inventory` | ExternalSecrets on any store | No |
+| `wellhead seed` | Vault and OpenBao, KV version 2 | Yes |
+| `wellhead lint` and the admission policy | ExternalSecrets on any store | They check them |
 
 ## Try it
 
-You need Linux or macOS and `curl`. No cluster and no vault. Download the newest release into an empty
-directory and check it against its checksum:
+You need Linux or macOS and `curl`. No cluster, and no vault of your own: the second step starts a
+throwaway one. Download the newest release into an empty directory and check it against its checksum:
 
 ```sh
 mkdir wellhead-try && cd wellhead-try
+sha256() { if command -v shasum >/dev/null; then shasum -a 256 "$@"; else sha256sum "$@"; fi; }
 url="$(curl -fsSLI -o /dev/null -w '%{url_effective}' https://github.com/wellhead-dev/wellhead/releases/latest)"
 version="${url##*/v}"
 os="$(uname -s | tr '[:upper:]' '[:lower:]')"
@@ -26,38 +48,59 @@ arch="$(uname -m | sed -e 's/x86_64/amd64/' -e 's/aarch64/arm64/')"
 archive="wellhead_${version}_${os}_${arch}.tar.gz"
 curl -fsSLO "https://github.com/wellhead-dev/wellhead/releases/download/v${version}/${archive}"
 curl -fsSLO "https://github.com/wellhead-dev/wellhead/releases/download/v${version}/checksums.txt"
-if command -v sha256sum >/dev/null; then sum="sha256sum"; else sum="shasum -a 256"; fi
-grep " ${archive}\$" checksums.txt | $sum -c - && tar -xzf "$archive" wellhead
+grep " ${archive}\$" checksums.txt | sha256 -c - && tar -xzf "$archive" wellhead
 ./wellhead version
 ```
 
-Write an ExternalSecret that says nothing about its value, and lint it:
+Start an [OpenBao](https://openbao.org/) development server (a 75 MB download). It listens on your own
+machine only and keeps everything in memory. Put one username in it:
 
 ```sh
-cat > registry.yaml <<'EOF'
+bao="openbao_2.7.4_${os}_${arch}.tar.gz"
+curl -fsSLO "https://github.com/openbao/openbao/releases/download/v2.7.4/${bao}"
+curl -fsSL -o openbao-checksums.txt https://github.com/openbao/openbao/releases/download/v2.7.4/checksums.txt
+grep " ${bao}\$" openbao-checksums.txt | sha256 -c - && tar -xzf "$bao" bao
+export VAULT_ADDR=http://127.0.0.1:18200 VAULT_TOKEN=root
+./bao server -dev -dev-no-store-token -dev-root-token-id=root -dev-listen-address=127.0.0.1:18200 >bao.log 2>&1 &
+for _ in 1 2 3 4 5 6 7 8 9 10; do ./bao status >/dev/null 2>&1 && break; sleep 1; done
+./bao kv put secret/shop/database username=shop
+```
+
+Write two ordinary ExternalSecrets and ask what is missing:
+
+```sh
+cat > shop.yaml <<'EOF'
 apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:
-  name: registry
-  namespace: apps
+  name: database
+  namespace: shop
 spec:
-  refreshInterval: "0"
   secretStoreRef: { kind: ClusterSecretStore, name: vault }
-  target: { name: registry }
+  data:
+    - { secretKey: username, remoteRef: { key: shop/database, property: username } }
+    - { secretKey: password, remoteRef: { key: shop/database, property: password } }
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: registry
+  namespace: shop
+spec:
+  secretStoreRef: { kind: ClusterSecretStore, name: vault }
   dataFrom:
-    - extract: { key: apps/registry }
+    - extract: { key: shop/registry }
 EOF
-./wellhead lint registry.yaml
+./wellhead missing --mount vault=secret shop.yaml
 ```
 
-That is your first finding, and the exit status is 1:
+That prints the table at the top of this page, and the exit status is 1. The database has a username but no
+password, and nothing was ever written for the registry. `*` means the ExternalSecret takes every field at
+the path, so wellhead cannot know their names yet.
 
-```text
-registry.yaml:1: apps/registry: WH001: ExternalSecret registry does not say where its value comes from; set wellhead.dev/origin to provided, preserve, rolled, minted or projected
-1 ExternalSecrets checked against spec v1alpha1, 1 violations
-```
+### Say where a value comes from
 
-Now say where the value comes from, and lint again:
+"Nobody knows who writes it" is what the annotations solve. Describe the registry login, and ask again:
 
 ```sh
 cat > registry.yaml <<'EOF'
@@ -65,11 +108,11 @@ apiVersion: external-secrets.io/v1
 kind: ExternalSecret
 metadata:
   name: registry
-  namespace: apps
+  namespace: shop
   annotations:
     wellhead.dev/origin: provided
-    wellhead.dev/purpose: Pulls the images of the apps. Without it new pods do not start.
-    wellhead.dev/how: Registry, robot accounts, create one with pull rights on the apps project.
+    wellhead.dev/purpose: Pulls the images of the shop. Without it new pods do not start.
+    wellhead.dev/how: Registry, robot accounts, create one with pull rights on the shop project.
     wellhead.dev/fields: username password
     wellhead.dev/plain: username
     wellhead.dev/verify: http
@@ -81,39 +124,51 @@ spec:
   secretStoreRef: { kind: ClusterSecretStore, name: vault }
   target: { name: registry }
   dataFrom:
-    - extract: { key: apps/registry }
+    - extract: { key: shop/registry }
 EOF
+./wellhead missing --mount vault=secret registry.yaml
 ./wellhead lint registry.yaml
 ```
 
 ```text
+EXTERNALSECRET  ORIGIN    PATH                  FIELD     STATE    DETAIL
+shop/registry   provided  secret/shop/registry  username  missing  once applied: wellhead seed shop/registry
+shop/registry   provided  secret/shop/registry  password  missing  once applied: wellhead seed shop/registry
+2 fields: 2 missing, 0 rejected, 0 unknown, 0 ok
+1 ExternalSecrets in the manifests, 0 not checked
 1 ExternalSecrets checked against spec v1alpha1, 0 violations
 ```
 
-`wellhead seed` later uses the same annotations to ask a person for the username and password, and tries
-them on the registry before it writes them.
+`wellhead seed` uses the same annotations to ask a person for the username and password, and tries them on
+the registry before it writes them. `wellhead lint` reports an ExternalSecret without them, such as the two
+in `shop.yaml`.
+
+Stop the throwaway vault when you are done:
+
+```sh
+kill $!
+unset VAULT_ADDR VAULT_TOKEN
+```
+
+### On your own charts
+
+Point wellhead at your own vault and pipe a rendered chart into it. The token needs `read` on the data
+paths. If it may only read metadata, add `--write-only`: absent paths are still found, and fields that
+wellhead did not write itself show as `unknown`.
+
+```sh
+export VAULT_ADDR=https://vault.example.com VAULT_TOKEN=...
+helm template my-chart | wellhead missing --mount vault=secret -
+```
+
+In `--mount vault=secret`, `vault` is the name of the `SecretStore` or `ClusterSecretStore` your
+ExternalSecrets refer to, and `secret` is the KV mount it reads. Leave it out when the store is in the same
+manifests. Plain YAML works too: `wellhead missing kubernetes/`.
 
 To keep the CLI, run `sudo install wellhead /usr/local/bin/`. With Go you can use
 `go install github.com/wellhead-dev/wellhead/cmd/wellhead@latest` instead; that build reports its version
 as `dev`. To check the signature as well as the checksum, see
 [verify a download](docs/releasing.md#verify-a-download).
-
-### On your own manifests
-
-`inventory` needs no annotations, so it is a useful first look at a repository. It lists every
-ExternalSecret and the paths it reads:
-
-```sh
-wellhead inventory kubernetes/
-wellhead lint kubernetes/
-```
-
-Both read plain YAML and report a file they cannot parse as an error. Render Helm charts first:
-
-```sh
-helm template my-app charts/my-app > rendered.yaml
-wellhead lint rendered.yaml
-```
 
 ## Why
 
@@ -161,14 +216,33 @@ Values are flat strings because admission CEL cannot parse JSON inside an annota
 by [ADR-0007](docs/adrs/0007-purpose-says-what-a-value-is-for-and-lint-can-require-it.md), and a chart or
 CLI from before it reports the key as unknown (WH013), so upgrade both before you use it.
 
-[Try it](#try-it) has a complete example.
+[Say where a value comes from](#say-where-a-value-comes-from) has a complete example.
 
 ## Use it
 
-Lint manifests in CI; the exit status is 1 when a rule is broken:
+Find what the vault does not hold, reading every path and field from the vault itself. Without arguments
+`missing` takes the ExternalSecrets from the cluster; with manifests, or `-` for standard input, it needs no
+cluster:
+
+```sh
+export VAULT_ADDR=https://vault.example.com VAULT_TOKEN=...   # or BAO_ADDR and BAO_TOKEN
+helm template my-chart | wellhead missing --mount vault=secret -
+wellhead missing            # add --verify to run each check on the values that exist
+```
+
+`--mount STORE=MOUNT` gives the KV version 2 mount of a store the manifests do not include. `missing` exits 2
+when it knows no mount for an ExternalSecret, rather than leaving it out quietly. `--namespace` is also the
+namespace of every manifest that names none. The reasoning is in
+[ADR-0011](docs/adrs/0011-missing-reads-manifests-or-standard-input-instead-of-a-cluster.md).
+
+`missing` also shows a value as `expiring` when the `expires` stored next to it is less than 14 days away,
+and as `expired` after that. This is a warning and does not change the exit status.
+
+Lint manifests in CI; the exit status is 1 when a rule is broken. Render Helm charts first:
 
 ```sh
 wellhead lint kubernetes/
+helm template my-chart > rendered.yaml && wellhead lint rendered.yaml
 ```
 
 Add `--require-purpose` to also report every `provided`, `preserve` or `rolled` ExternalSecret without a
@@ -189,29 +263,6 @@ has the `purpose`, so the same file can say what every secret does:
 ```sh
 wellhead inventory -o json kubernetes/ | jq -r '.items[] | "\(.namespace)/\(.name): \(.purpose // "no purpose given")"'
 ```
-
-Find what the vault does not hold, reading every path and field from the vault itself:
-
-```sh
-export VAULT_ADDR=https://vault.example.com VAULT_TOKEN=...   # or BAO_ADDR and BAO_TOKEN
-wellhead missing            # add --verify to run each check on the values that exist
-```
-
-Without arguments `missing` takes the ExternalSecrets from the cluster. Give it manifests, or `-` for
-standard input, and it needs no cluster and no annotations, so it can run before anything is deployed:
-
-```sh
-helm template my-chart | wellhead missing --mount vault=secret -
-wellhead missing kubernetes/
-```
-
-`--mount STORE=MOUNT` gives the KV version 2 mount of a store the manifests do not include. `missing` exits 2
-when it knows no mount for an ExternalSecret, rather than leaving it out quietly. `--namespace` is also the
-namespace of every manifest that names none. The reasoning is in
-[ADR-0011](docs/adrs/0011-missing-reads-manifests-or-standard-input-instead-of-a-cluster.md).
-
-`missing` also shows a value as `expiring` when the `expires` stored next to it is less than 14 days away,
-and as `expired` after that. This is a warning and does not change the exit status.
 
 Seed one ExternalSecret. wellhead shows `purpose` and `how`, asks each missing field without echo
 (`plain` fields are shown), runs the checks, writes with check-and-set, records `seeded-by`, `seeded-at` and

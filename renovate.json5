@@ -1,6 +1,6 @@
 {
   $schema: 'https://docs.renovatebot.com/renovate-schema.json',
-  description: 'The whole update policy, built only on presets that ship with Renovate. Security fixes and non-major updates merge themselves through the merge queue once gate and analyze are green. Majors, Go minors and the release image wait for a person.',
+  description: 'The whole update policy, built only on presets that ship with Renovate. Security fixes and non-major updates merge themselves through the merge queue once gate and analyze are green. Majors, Go minors and the release toolchain wait for a person.',
   extends: [
     'config:recommended',
     'docker:pinDigests',
@@ -75,12 +75,19 @@
       automerge: false,
     },
     {
-      description: 'No check on a pull request runs the release workflow, so a person merges the image it runs in.',
-      matchFileNames: ['.github/workflows/release.yml'],
-      matchDatasources: ['docker'],
-      groupName: 'release image',
+      description: 'What cuts the release tags, which cannot be moved or deleted afterwards. A person merges it, and it lands as ci, which cuts no release candidate.',
+      matchFileNames: ['.github/workflows/release.yml', 'scripts/release/**'],
+      matchDatasources: ['docker', 'npm'],
+      groupName: 'release toolchain',
       semanticCommitType: 'ci',
+      semanticCommitScope: 'release',
       automerge: false,
+    },
+    {
+      description: 'Newer versions change what the release notes say (ADR-0012), so taking one starts with a tick on the dashboard.',
+      matchPackageNames: ['conventional-changelog-conventionalcommits'],
+      groupName: null,
+      dependencyDashboardApproval: true,
     },
     {
       description: 'Renovate publishes several versions a day. Once a week is enough.',

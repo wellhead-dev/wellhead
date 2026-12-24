@@ -9,7 +9,14 @@ Commits ([ADR-0004](adrs/0004-semantic-release-cuts-tags-and-goreleaser-publishe
 | `main` | a stable release when `development` is promoted to it | `v0.1.0` |
 
 `feat` cuts a minor, `fix`, `perf`, `refactor`, `revert` and dependency bumps cut a patch; `docs`,
-`test`, `ci` and `chore` cut nothing. Releases are tags only: nothing is committed back.
+`test`, `ci` and `chore` cut nothing. A breaking change cuts a minor until wellhead releases v1. Releases are
+tags only: nothing is committed back.
+
+[.releaserc.cjs](../.releaserc.cjs) holds these rules, and
+[scripts/release](../scripts/release/package.json) locks the toolchain that applies them
+([ADR-0012](adrs/0012-releases-are-cut-by-upstream-packages-locked-in-this-repository.md)).
+`mise run release-test` cuts fixture releases with both, without touching GitHub. CI refuses a pull request
+with a commit whose header is not `<type>(<scope>): <subject>`, because semantic-release would leave it out.
 
 ## Before the first release: the seed tag
 

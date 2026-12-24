@@ -58,3 +58,5 @@ follows from the commits and the build follows from the tag.
 ## More Information
 
 - 2026-10-28: accepted with the v0.1 scope.
+- 2026-12-24: [ADR-0012](0012-releases-are-cut-by-upstream-packages-locked-in-this-repository.md) replaces the
+  shared preset with upstream packages locked in this repository. A breaking change before v1 cuts a minor.

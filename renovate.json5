@@ -1,18 +1,25 @@
 {
   $schema: 'https://docs.renovatebot.com/renovate-schema.json',
+  description: 'The whole update policy, built only on presets that ship with Renovate. Security fixes and non-major updates merge themselves through the merge queue once gate and analyze are green. Majors, Go minors and the release image wait for a person.',
   extends: [
-    'github>webgrip/renovate-config:profile-library#v1.18.0',
-    'github>webgrip/renovate-config:golang#v1.18.0',
+    'config:recommended',
+    'docker:pinDigests',
+    'helpers:pinGitHubActionDigests',
+    'customManagers:githubActionsVersions',
   ],
+  configMigration: true,
+  labels: ['dependencies'],
+  minimumReleaseAge: '3 days',
+  osvVulnerabilityAlerts: true,
+  dependencyDashboard: {
+    osvVulnerabilitySummary: 'unresolved',
+  },
+  vulnerabilityAlerts: {
+    labels: ['security', 'dependencies'],
+    automerge: true,
+  },
+  postUpdateOptions: ['gomodTidy', 'gomodUpdateImportPaths'],
   customManagers: [
-    {
-      description: 'Versions pinned in workflow env with a `# renovate:` line above them, such as ESO_VERSION.',
-      customType: 'regex',
-      managerFilePatterns: ['/^\\.github/workflows/[^/]+\\.ya?ml$/'],
-      matchStrings: [
-        '# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)(?: registryUrl=(?<registryUrl>\\S+))?\\s*\\n\\s*[A-Z0-9_]+:\\s*["\']?(?<currentValue>[^"\'\\s]+)',
-      ],
-    },
     {
       description: 'The kind node images of the admission matrix, pinned by digest.',
       customType: 'regex',
@@ -23,9 +30,63 @@
   ],
   packageRules: [
     {
-      description: 'For Go modules Renovate compares the go directive with each release\'s as exact versions, though both are minimums, and drops releases that declare another one. Minimal version selection already resolves the toolchain floor, and go mod tidy in the branch fails if a release needs a newer one.',
+      description: 'Only Docker Hub reports when an image was published. Without this, minimumReleaseAge would hold back images from every other registry forever.',
+      matchDatasources: ['docker'],
+      minimumReleaseAgeBehaviour: 'timestamp-optional',
+    },
+    {
+      description: 'What only builds and tests wellhead shares one branch and lands as chore, which cuts no release candidate.',
+      matchUpdateTypes: ['minor', 'patch', 'digest', 'pin', 'pinDigest'],
+      groupName: 'build and test tools',
+      semanticCommitType: 'chore',
+      automerge: true,
+    },
+    {
+      description: 'Renovate leaves indirect Go modules alone by default, but the version in go.mod is the one that is linked into the binary.',
       matchManagers: ['gomod'],
-      constraintsFiltering: 'none',
+      matchDepTypes: ['indirect'],
+      enabled: true,
+    },
+    {
+      description: 'Go modules ship in the binary, so they land as fix and cut a release candidate.',
+      matchManagers: ['gomod'],
+      matchDepTypes: ['require', 'indirect'],
+      matchUpdateTypes: ['minor', 'patch', 'digest'],
+      groupName: 'Go modules',
+      semanticCommitType: 'fix',
+    },
+    {
+      description: 'The Go toolchain compiles the released binaries. go.mod and mise.toml move together; a patch merges itself and a minor waits for a tick on the dashboard.',
+      matchDepNames: ['go'],
+      separateMinorPatch: true,
+      groupName: 'Go toolchain',
+      semanticCommitType: 'fix',
+    },
+    {
+      description: 'A major update, or a Go minor, starts with a tick on the dashboard and is merged by a person.',
+      matchUpdateTypes: ['major'],
+      dependencyDashboardApproval: true,
+      automerge: false,
+    },
+    {
+      matchDepNames: ['go'],
+      matchUpdateTypes: ['minor'],
+      dependencyDashboardApproval: true,
+      automerge: false,
+    },
+    {
+      description: 'No check on a pull request runs the release workflow, so a person merges the image it runs in.',
+      matchFileNames: ['.github/workflows/release.yml'],
+      matchDatasources: ['docker'],
+      groupName: 'release image',
+      semanticCommitType: 'ci',
+      automerge: false,
+    },
+    {
+      description: 'Renovate publishes several versions a day. Once a week is enough.',
+      matchPackageNames: ['ghcr.io/renovatebot/renovate'],
+      groupName: 'Renovate',
+      schedule: ['* 0-6 * * 1'],
     },
     {
       description: 'The admission matrix pins the oldest and the newest supported Kubernetes minor. Renovate keeps each on its own minor; moving a leg to another minor is a decision, not a bump.',

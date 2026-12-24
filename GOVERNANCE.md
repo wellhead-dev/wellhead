@@ -26,6 +26,50 @@ responders ([CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)).
 Lazy consensus: a proposal stands when no maintainer objects during its comment period. With two or
 more maintainers, any maintainer may call a vote instead; a majority of maintainers decides.
 
+## Continuity
+
+wellhead's maintainer is today the only owner of the `wellhead-dev` GitHub organisation. Nobody else can
+grant access, publish a release or answer a private security report. Who takes over is open. The project
+names no successor who has not agreed to it in public.
+
+### What the project holds
+
+| Asset | Where it lives | If the maintainer disappears |
+| --- | --- | --- |
+| Source and history | [wellhead-dev/wellhead](https://github.com/wellhead-dev/wellhead), public, Apache-2.0 | Every clone keeps working, and anyone may fork. |
+| The `wellhead-dev` organisation and its rulesets | GitHub; one owner | Nobody else can administer it. |
+| Binaries, checksums and SBOMs | [GitHub releases](https://github.com/wellhead-dev/wellhead/releases) | Published versions stay available while the organisation exists. No new versions appear. |
+| Helm chart | `ghcr.io/wellhead-dev/charts/wellhead` | The same as the binaries. |
+| Go module | `github.com/wellhead-dev/wellhead` | Versions the Go module proxy has cached stay fetchable. New versions need the repository. |
+| Signing identity | No key exists. The identity is `.github/workflows/publish.yml` in this repository, through GitHub Actions OIDC ([releasing](docs/releasing.md#verify-a-download)) | Published signatures stay verifiable. A fork signs as itself, and people who verify it have to change the identity they check. |
+| The name `wellhead.dev` | The prefix of every annotation. wellhead never connects to it. The domain is registered and its DNS is at Cloudflare; this page does not record yet who holds it | Installed copies and annotated manifests keep working. If the registration lapses, someone else can take the domain. |
+| Renovate app `wellhead-dev-renovate` | A GitHub App of the organisation. The job that uses it runs outside this repository, on infrastructure of the maintainer | Dependency and security updates stop when that job stops, and nothing in this repository reports it. |
+| Release tooling | An image of another GitHub organisation, pinned by digest ([the workflow](.github/workflows/release.yml)), and the shared configuration it carries ([.releaserc.cjs](.releaserc.cjs)) | If that organisation removes the image, no new version is cut until the workflow uses another one. |
+| Renovate presets | A repository of another GitHub organisation, pinned by tag ([renovate.json5](renovate.json5)) | If that organisation removes them, updates stop until the configuration uses others. |
+| Private security advisories | GitHub; visible to organisation owners and repository admins | Nobody can read or answer them. |
+
+A new account, app, domain or stored credential gets a row here in the same pull request that starts using
+it. Accounts, apps and credentials belong to the project's organisation at each provider, never to a
+person's own account, wherever the provider offers that.
+
+### What happens and when
+
+1. **While there is one maintainer**, the maintainer keeps their own account recoverable. The organisation
+   requires two-factor authentication and accepts only secure methods, so no text messages.
+2. **Within 30 days of a second maintainer joining**, they become an owner of the `wellhead-dev`
+   organisation and of every other account in this table. Both maintainers check the table together and
+   record the result in a public issue.
+3. **Within 60 days of a second maintainer joining, and once a year after that**, the project runs a
+   drill. For one day one maintainer uses none of their access. Another ships a release, answers a test
+   security report and renews a credential, if the project holds one. A public issue records the date,
+   what worked and what did not.
+4. **Every January**, the maintainers check this table against the live settings and record the result in
+   a public issue.
+5. **When the maintainers are unavailable**, meaning no public activity from any of them and no answer to
+   an issue that mentions them for 60 days, the project is stalled. Contributors may say so in an issue.
+   Apache-2.0 lets anyone continue the code in a fork, with its own signing identity. wellhead under its
+   own name cannot continue without someone who can administer `wellhead-dev`.
+
 ## Companies and users
 
 Anyone may use, sell, host or support wellhead under the [Apache-2.0 licence](LICENSE). wellhead names

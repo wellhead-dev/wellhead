@@ -10,7 +10,9 @@ Do not put credentials, exploit details or private deployment data in a public i
 
 A [maintainer](MAINTAINERS.md) aims to acknowledge a report within seven days, agree on severity with
 you, fix it, and publish an advisory with credit once a fixed release is out. These are targets, not
-guarantees, while the project has one maintainer.
+guarantees, while the project has one maintainer. There is no backup responder yet;
+[continuity](GOVERNANCE.md#continuity) says what happens to private advisories if the maintainer is
+unavailable.
 
 ## What wellhead handles
 

@@ -32,27 +32,55 @@ func missing(ctx context.Context, args []string, d Deps, secrets *redact.Set) (i
 	var co ClusterOptions
 	fs.StringVar(&co.Kubeconfig, "kubeconfig", "", "kubeconfig file")
 	fs.StringVar(&co.Context, "context", "", "kubeconfig context")
-	if err := fs.Parse(args); err != nil || fs.NArg() > 0 {
+	mounts := mountFlag{}
+	fs.Var(mounts, "mount", "with PATH: STORE=MOUNT, the KV v2 mount of a store the manifests do not include (repeatable)")
+	var excludes multi
+	fs.Var(&excludes, "exclude", "with PATH: leave out paths matching this glob (repeatable)")
+	if err := fs.Parse(args); err != nil {
 		return 2, nil
 	}
-	cluster, err := d.Cluster(co)
-	if err != nil {
-		return 2, err
+	offline := fs.NArg() > 0
+	if offline && (co.Kubeconfig != "" || co.Context != "") {
+		return 2, errors.New("--kubeconfig and --context select a cluster, but a PATH makes missing read manifests instead")
+	}
+	if !offline && (len(mounts) > 0 || len(excludes) > 0) {
+		return 2, errors.New("--mount and --exclude need a PATH to manifests, or - for standard input")
+	}
+	var items []map[string]any
+	var from storeGetter
+	var scanErr error
+	if offline {
+		var m *manifests
+		m, scanErr = readManifests(fs.Args(), excludes, *ns, mounts, d.Stdin)
+		items, from = m.externalSecrets, m
+	} else {
+		cluster, err := d.Cluster(co)
+		if err != nil {
+			return 2, err
+		}
+		items, err = cluster.ListExternalSecrets(ctx, *ns)
+		if err != nil {
+			return 2, err
+		}
+		sort.Slice(items, func(i, j int) bool { return manifest.Ref(items[i]) < manifest.Ref(items[j]) })
+		from = cluster
 	}
 	vc, err := d.Vault()
 	if err != nil {
-		return 2, err
+		return 2, errors.Join(scanErr, err)
 	}
-	items, err := cluster.ListExternalSecrets(ctx, *ns)
-	if err != nil {
-		return 2, err
-	}
-	sort.Slice(items, func(i, j int) bool { return manifest.Ref(items[i]) < manifest.Ref(items[j]) })
-	st := &stores{cluster: cluster, cache: map[string]storeResult{}}
+	st := &stores{cluster: from, cache: map[string]storeResult{}}
+	unresolved := 0
 	var rows []row
 	skipped := map[string]int{}
 	for _, es := range items {
 		vs, reason, err := st.vault(ctx, es)
+		var notGiven *storeNotGivenError
+		if errors.As(err, &notGiven) {
+			skipped[notGiven.Error()]++
+			unresolved++
+			continue
+		}
 		if err != nil {
 			return 2, err
 		}
@@ -63,6 +91,11 @@ func missing(ctx context.Context, args []string, d Deps, secrets *redact.Set) (i
 		r, err := check(ctx, d, vc, es, targets(vs, es), *runVerify, *writeOnly, secrets)
 		if err != nil {
 			return 2, err
+		}
+		if offline {
+			for i := range r {
+				r[i].detail = onceApplied(r[i])
+			}
 		}
 		rows = append(rows, r...)
 	}
@@ -95,6 +128,15 @@ func missing(ctx context.Context, args []string, d Deps, secrets *redact.Set) (i
 		_, _ = fmt.Fprintf(d.Stderr, "%d fields not verified: the token cannot read them\n", unverified)
 	}
 	_, _ = fmt.Fprintf(d.Stderr, "%d fields: %d missing, %d rejected, %d unknown, %d ok\n", len(rows), counts["missing"], counts["rejected"], counts["unknown"], counts["ok"])
+	if offline {
+		_, _ = fmt.Fprintf(d.Stderr, "%d ExternalSecrets in the manifests, %d not checked\n", len(items), unresolved)
+	}
+	if scanErr != nil {
+		return 2, scanErr
+	}
+	if unresolved > 0 {
+		return 2, nil
+	}
 	if counts["missing"]+counts["rejected"] > 0 {
 		return 1, nil
 	}

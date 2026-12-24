@@ -197,6 +197,19 @@ export VAULT_ADDR=https://vault.example.com VAULT_TOKEN=...   # or BAO_ADDR and 
 wellhead missing            # add --verify to run each check on the values that exist
 ```
 
+Without arguments `missing` takes the ExternalSecrets from the cluster. Give it manifests, or `-` for
+standard input, and it needs no cluster and no annotations, so it can run before anything is deployed:
+
+```sh
+helm template my-chart | wellhead missing --mount vault=secret -
+wellhead missing kubernetes/
+```
+
+`--mount STORE=MOUNT` gives the KV version 2 mount of a store the manifests do not include. `missing` exits 2
+when it knows no mount for an ExternalSecret, rather than leaving it out quietly. `--namespace` is also the
+namespace of every manifest that names none. The reasoning is in
+[ADR-0011](docs/adrs/0011-missing-reads-manifests-or-standard-input-instead-of-a-cluster.md).
+
 Seed one ExternalSecret. wellhead shows `purpose` and `how`, asks each missing field without echo
 (`plain` fields are shown), runs the checks, writes with check-and-set, records `seeded-by`, `seeded-at` and
 `expires` as KV custom metadata, then forces ESO to sync and waits for Ready:

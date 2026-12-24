@@ -89,7 +89,7 @@ func (f *fakeVault) Read(_ context.Context, mount, path string) (*vault.Secret, 
 	if f.deleted[mount+"/"+path] {
 		return nil, &vault.NotLiveError{Version: s.Version}
 	}
-	cp := &vault.Secret{Data: map[string]string{}, Version: s.Version}
+	cp := &vault.Secret{Data: map[string]string{}, Version: s.Version, Custom: f.meta[mount+"/"+path]}
 	for k, v := range s.Data {
 		cp.Data[k] = v
 	}
@@ -168,6 +168,10 @@ func (f *fakeVault) MergeMetadata(_ context.Context, mount, path string, custom 
 		f.meta[mount+"/"+path] = map[string]string{}
 	}
 	for k, v := range custom {
+		if v == "" {
+			delete(f.meta[mount+"/"+path], k)
+			continue
+		}
 		f.meta[mount+"/"+path][k] = v
 	}
 	return nil
@@ -684,8 +688,8 @@ func TestSeedWithoutReadAccessRefusesAStaleRecord(t *testing.T) {
 	if got["other"] != "kept" || got["username"] != "robot2" || len(h.vault.patches) != 1 {
 		t.Fatalf("--rotate must patch the asked fields and keep the rest: %v", got)
 	}
-	if meta := h.vault.meta["kv/apps/registry"]; meta["seeded-version"] != "3" {
-		t.Fatalf("a patch over an unknown field set must not refresh the record: %v", meta)
+	if meta := h.vault.meta["kv/apps/registry"]; meta["seeded-version"] != "" || meta["seeded-fields"] != "" || meta["expires"] == "" {
+		t.Fatalf("a patch over an unknown field set must leave no record, and keep the new expiry: %v", meta)
 	}
 	if !strings.Contains(h.err.String(), "field record of kv/apps/registry not updated") {
 		t.Fatalf("got %s", h.err.String())

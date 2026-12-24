@@ -150,3 +150,5 @@ renders them into the admission policies and `wellhead lint` embeds and evaluate
 - 2026-10-28: accepted with the v0.1 scope.
 - 2026-12-22: [ADR-0007](0007-purpose-says-what-a-value-is-for-and-lint-can-require-it.md) adds the optional
   annotation `wellhead.dev/purpose` to spec v1alpha1.
+- 2026-12-24: [ADR-0008](0008-missing-warns-about-an-expiry-stored-in-the-vault.md) adds the field states
+  `expiring` and `expired` to `wellhead missing`.

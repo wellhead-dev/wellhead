@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/wellhead-dev/wellhead/internal/spec"
 	"github.com/wellhead-dev/wellhead/internal/vault"
@@ -14,6 +15,7 @@ import (
 const (
 	recordFields     = "seeded-fields"
 	recordVersion    = "seeded-version"
+	recordExpires    = "expires"
 	maxMetadataValue = 512
 )
 
@@ -30,6 +32,22 @@ func currentRecord(m *vault.Metadata) (map[string]string, bool) {
 		out[f] = ""
 	}
 	return out, true
+}
+
+func storedExpiry(custom map[string]string, version int) (time.Time, bool) {
+	v := custom[recordExpires]
+	if v == "" {
+		return time.Time{}, true
+	}
+	if seeded := custom[recordVersion]; seeded != "" && seeded != strconv.Itoa(version) {
+		return time.Time{}, true
+	}
+	for _, layout := range []string{time.RFC3339, time.DateOnly} {
+		if t, err := time.Parse(layout, v); err == nil {
+			return t, true
+		}
+	}
+	return time.Time{}, false
 }
 
 func fieldRecord(fields []string, version int) (map[string]string, error) {

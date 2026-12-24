@@ -20,7 +20,8 @@ const expiryWarning = 14 * 24 * time.Hour
 
 type row struct {
 	ref, origin, path, field, state, detail string
-	noRead, unverified                      bool
+	noRead, unverified, badExpiry           bool
+	expires                                 time.Time
 }
 
 func missing(ctx context.Context, args []string, d Deps, secrets *redact.Set) (int, error) {
@@ -92,8 +93,9 @@ func missing(ctx context.Context, args []string, d Deps, secrets *redact.Set) (i
 		if err != nil {
 			return 2, err
 		}
-		if offline {
-			for i := range r {
+		for i := range r {
+			r[i] = withExpiry(r[i], d.Now(), offline)
+			if offline {
 				r[i].detail = onceApplied(r[i])
 			}
 		}
@@ -104,6 +106,7 @@ func missing(ctx context.Context, args []string, d Deps, secrets *redact.Set) (i
 	}
 	counts := map[string]int{}
 	noRead := map[string]bool{}
+	badExpiry := map[string]bool{}
 	unverified := 0
 	tw := tabwriter.NewWriter(d.Stdout, 0, 4, 2, ' ', 0)
 	_, _ = fmt.Fprintln(tw, "EXTERNALSECRET\tORIGIN\tPATH\tFIELD\tSTATE\tDETAIL")
@@ -111,6 +114,9 @@ func missing(ctx context.Context, args []string, d Deps, secrets *redact.Set) (i
 		counts[r.state]++
 		if r.noRead {
 			noRead[r.path] = true
+		}
+		if r.badExpiry {
+			badExpiry[r.path] = true
 		}
 		if r.unverified {
 			unverified++
@@ -124,10 +130,19 @@ func missing(ctx context.Context, args []string, d Deps, secrets *redact.Set) (i
 	if len(noRead) > 0 {
 		_, _ = fmt.Fprintf(d.Stderr, "%d paths reported from metadata: the token cannot read their data\n", len(noRead))
 	}
+	if len(badExpiry) > 0 {
+		_, _ = fmt.Fprintf(d.Stderr, "%d paths have an expires in their custom metadata that is not a date\n", len(badExpiry))
+	}
 	if unverified > 0 {
 		_, _ = fmt.Fprintf(d.Stderr, "%d fields not verified: the token cannot read them\n", unverified)
 	}
-	_, _ = fmt.Fprintf(d.Stderr, "%d fields: %d missing, %d rejected, %d unknown, %d ok\n", len(rows), counts["missing"], counts["rejected"], counts["unknown"], counts["ok"])
+	_, _ = fmt.Fprintf(d.Stderr, "%d fields: %d missing, %d rejected, %d unknown, %d ok", len(rows), counts["missing"], counts["rejected"], counts["unknown"], counts["ok"])
+	for _, state := range []string{"expiring", "expired"} {
+		if counts[state] > 0 {
+			_, _ = fmt.Fprintf(d.Stderr, ", %d %s", counts[state], state)
+		}
+	}
+	_, _ = fmt.Fprintln(d.Stderr)
 	if offline {
 		_, _ = fmt.Fprintf(d.Stderr, "%d ExternalSecrets in the manifests, %d not checked\n", len(items), unresolved)
 	}
@@ -154,6 +169,22 @@ func hint(s spec.Spec, ref string) string {
 	default:
 		return "wellhead seed " + ref
 	}
+}
+
+func withExpiry(r row, now time.Time, offline bool) row {
+	if r.state != "ok" || r.expires.IsZero() || r.expires.Sub(now) >= expiryWarning {
+		return r
+	}
+	date := r.expires.UTC().Format(time.DateOnly)
+	if r.expires.After(now) {
+		r.state, r.detail = "expiring", "expires "+date
+	} else {
+		r.state, r.detail = "expired", "expired "+date
+	}
+	if r.origin == string(spec.Provided) && !offline {
+		r.detail += "; wellhead seed --rotate " + r.ref
+	}
+	return r
 }
 
 func check(ctx context.Context, d Deps, vc Vault, es map[string]any, ts []target, runVerify, writeOnly bool, secrets *redact.Set) ([]row, error) {
@@ -214,12 +245,13 @@ func check(ctx context.Context, d Deps, vc Vault, es map[string]any, ts []target
 		for k, v := range sec.Data {
 			values[k] = v
 		}
+		expires, readable := storedExpiry(sec.Custom, sec.Version)
 		if len(t.fields) == 0 {
-			rows = append(rows, row{ref: ref, origin: origin, path: path, field: "*", state: "ok", detail: fmt.Sprintf("version %d", sec.Version)})
+			rows = append(rows, row{ref: ref, origin: origin, path: path, field: "*", state: "ok", detail: fmt.Sprintf("version %d", sec.Version), expires: expires, badExpiry: !readable})
 		}
 		for _, f := range t.fields {
 			if present(sec.Data, f) {
-				rows = append(rows, row{ref: ref, origin: origin, path: path, field: f, state: "ok", detail: fmt.Sprintf("version %d", sec.Version)})
+				rows = append(rows, row{ref: ref, origin: origin, path: path, field: f, state: "ok", detail: fmt.Sprintf("version %d", sec.Version), expires: expires, badExpiry: !readable})
 				continue
 			}
 			complete = false
@@ -238,28 +270,31 @@ func check(ctx context.Context, d Deps, vc Vault, es map[string]any, ts []target
 		}
 		return rows, nil
 	}
+	var reported time.Time
 	for _, c := range s.Checks {
 		res := d.Verifiers.Run(ctx, c.Kind, verify.Request{Params: c.Params, Values: values, Now: d.Now()})
+		if !res.Expires.IsZero() && (reported.IsZero() || res.Expires.Before(reported)) {
+			reported = res.Expires
+		}
 		detail := secrets.String(c.Kind + ": " + res.Detail)
-		switch {
-		case res.Outcome == verify.Rejected:
+		switch res.Outcome {
+		case verify.Rejected:
 			for i := range rows {
 				if rows[i].state == "ok" {
 					rows[i].state, rows[i].detail = "rejected", detail
 				}
 			}
-		case !res.Expires.IsZero() && res.Expires.Sub(d.Now()) < expiryWarning:
-			for i := range rows {
-				if rows[i].state == "ok" {
-					rows[i].detail = secrets.String(c.Kind + ": expires " + res.Expires.Format(time.DateOnly))
-				}
-			}
-		case res.Outcome == verify.Unknown:
+		case verify.Unknown:
 			for i := range rows {
 				if rows[i].state == "ok" {
 					rows[i].detail = strings.TrimSpace(rows[i].detail + "; " + detail)
 				}
 			}
+		}
+	}
+	if !reported.IsZero() {
+		for i := range rows {
+			rows[i].expires = reported
 		}
 	}
 	return rows, nil
@@ -276,8 +311,9 @@ func fromMetadata(ctx context.Context, vc Vault, ref, origin string, s spec.Spec
 	if !m.Live {
 		return nil, false, nil
 	}
+	expires, readable := storedExpiry(m.Custom, m.CurrentVersion)
 	mk := func(f, state, detail string) row {
-		return row{ref: ref, origin: origin, path: path, field: f, state: state, detail: detail, noRead: true}
+		return row{expires: expires, badExpiry: !readable, ref: ref, origin: origin, path: path, field: f, state: state, detail: detail, noRead: true}
 	}
 	if len(t.fields) == 0 {
 		return []row{mk("*", "ok", fmt.Sprintf("version %d", m.CurrentVersion))}, true, nil

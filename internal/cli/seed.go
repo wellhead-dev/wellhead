@@ -185,9 +185,11 @@ func seed(ctx context.Context, args []string, d Deps, secrets *redact.Set) (int,
 		if err != nil {
 			return 1, fmt.Errorf("write %s/%s: %w; nothing more written", p.mount, p.key, err)
 		}
-		meta := map[string]string{"seeded-by": who, "seeded-at": now.Format(time.RFC3339)}
+		meta := map[string]string{"seeded-by": who, "seeded-at": now.Format(time.RFC3339), recordFields: "", recordVersion: ""}
 		if !expires.IsZero() {
-			meta["expires"] = expires.UTC().Format(time.RFC3339)
+			meta[recordExpires] = expires.UTC().Format(time.RFC3339)
+		} else if len(p.ask) == len(p.fields) {
+			meta[recordExpires] = ""
 		}
 		if known == nil {
 			_, _ = fmt.Fprintf(d.Stderr, "  field record of %s/%s not updated: wellhead cannot read its other fields\n", p.mount, p.key)

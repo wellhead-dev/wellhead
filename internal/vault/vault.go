@@ -46,10 +46,11 @@ type Client struct {
 	HTTP      *http.Client
 }
 
-// Secret is the current version of a KV v2 path.
+// Secret is the current version of a KV v2 path, with the path's custom metadata.
 type Secret struct {
 	Data    map[string]string
 	Version int
+	Custom  map[string]string
 }
 
 // Fields returns the field names at the path.
@@ -150,9 +151,10 @@ func (c *Client) Read(ctx context.Context, mount, path string) (*Secret, error) 
 		Data struct {
 			Data     map[string]any `json:"data"`
 			Metadata struct {
-				Version   int    `json:"version"`
-				Destroyed bool   `json:"destroyed"`
-				Deletion  string `json:"deletion_time"`
+				Version   int               `json:"version"`
+				Destroyed bool              `json:"destroyed"`
+				Deletion  string            `json:"deletion_time"`
+				Custom    map[string]string `json:"custom_metadata"`
 			} `json:"metadata"`
 		} `json:"data"`
 	}
@@ -167,7 +169,7 @@ func (c *Client) Read(ctx context.Context, mount, path string) (*Secret, error) 
 	if resp.Data.Data == nil || md.Destroyed || deleted(md.Deletion, time.Now()) {
 		return nil, &NotLiveError{Version: md.Version}
 	}
-	s := &Secret{Data: map[string]string{}, Version: md.Version}
+	s := &Secret{Data: map[string]string{}, Version: md.Version, Custom: md.Custom}
 	for k, v := range resp.Data.Data {
 		switch t := v.(type) {
 		case string:
@@ -246,7 +248,8 @@ func (c *Client) Metadata(ctx context.Context, mount, path string) (*Metadata, e
 	return m, nil
 }
 
-// MergeMetadata merges custom metadata into the path's metadata, keeping keys it does not name.
+// MergeMetadata merges custom metadata into the path's metadata, keeping keys it does not name
+// and removing keys it gives an empty value.
 func (c *Client) MergeMetadata(ctx context.Context, mount, path string, custom map[string]string) error {
 	var resp struct {
 		Data struct {
@@ -262,6 +265,10 @@ func (c *Client) MergeMetadata(ctx context.Context, mount, path string, custom m
 		merged[k] = v
 	}
 	for k, v := range custom {
+		if v == "" {
+			delete(merged, k)
+			continue
+		}
 		merged[k] = v
 	}
 	return c.do(ctx, http.MethodPost, escape(mount)+"/metadata/"+escape(path), map[string]any{"custom_metadata": merged}, nil)

@@ -210,6 +210,9 @@ when it knows no mount for an ExternalSecret, rather than leaving it out quietly
 namespace of every manifest that names none. The reasoning is in
 [ADR-0011](docs/adrs/0011-missing-reads-manifests-or-standard-input-instead-of-a-cluster.md).
 
+`missing` also shows a value as `expiring` when the `expires` stored next to it is less than 14 days away,
+and as `expired` after that. This is a warning and does not change the exit status.
+
 Seed one ExternalSecret. wellhead shows `purpose` and `how`, asks each missing field without echo
 (`plain` fields are shown), runs the checks, writes with check-and-set, records `seeded-by`, `seeded-at` and
 `expires` as KV custom metadata, then forces ESO to sync and waits for Ready:

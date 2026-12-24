@@ -7,9 +7,10 @@
 - [Verifiers](verifiers.md): the check kinds and their parameters.
 - [Releasing](releasing.md): branches, tags, the seed tag, and how to verify a download.
 - [Decisions](adrs/README.md): the ADR ledger.
-- Research: the [feature backlog](research/2026-10-27-feature-backlog.md) the v0.1 scope came from, and
+- Research: the [feature backlog](research/2026-10-27-feature-backlog.md) the v0.1 scope came from,
   [KV v2 without read access](research/2026-12-02-kv-v2-without-read-access.md), what an OpenBao server
-  allows a token that may write a path but not read it.
+  allows a token that may write a path but not read it, and
+  [who else solves this](research/2026-12-24-who-else-solves-this.md), the prior art and the first users.
 
 ## Layout
 

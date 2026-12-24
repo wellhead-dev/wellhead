@@ -22,7 +22,7 @@ with `git rebase --signoff development`.
 1. Install [mise](https://mise.jdx.dev/), then run `mise run setup` and `mise run verify`. They need no
    credentials.
 2. Open pull requests against `development`, with Conventional Commit messages. `feat` and `fix`
-   cut a release candidate when merged.
+   cut a release candidate when merged. CI checks every commit's header.
 3. A change to the rules changes `deploy/charts/wellhead/files/rules.yaml` and adds fixtures in
    `testdata/policy/`. A change to the spec needs an ADR in `docs/adrs/`.
 4. Read [AGENTS.md](AGENTS.md) for the repository's conventions.

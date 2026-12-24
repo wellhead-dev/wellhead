@@ -24,3 +24,4 @@ Evidence stays out of the record: research goes in `docs/research/YYYY-MM-DD-<to
 | [0005](0005-seed-writes-without-reading-from-metadata-and-a-field-record.md) | seed writes without reading, from metadata and a field record | accepted |
 | [0006](0006-inventory-lists-vault-paths-from-manifests-as-versioned-json.md) | wellhead inventory lists the vault paths from manifests on disk, as versioned JSON | accepted |
 | [0007](0007-purpose-says-what-a-value-is-for-and-lint-can-require-it.md) | wellhead.dev/purpose says what a value is for, and lint can require it | accepted |
+| [0011](0011-missing-reads-manifests-or-standard-input-instead-of-a-cluster.md) | wellhead missing reads manifests or standard input instead of a cluster | accepted |

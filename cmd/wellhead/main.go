@@ -26,6 +26,7 @@ func main() {
 	term := prompt.NewTerminal()
 	code := cli.Run(ctx, os.Args[1:], cli.Deps{
 		Version:     version,
+		Stdin:       os.Stdin,
 		Stdout:      os.Stdout,
 		Stderr:      os.Stderr,
 		Prompt:      term,

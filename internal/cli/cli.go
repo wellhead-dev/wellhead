@@ -44,6 +44,7 @@ type ClusterOptions struct {
 // Deps is everything the commands need from outside; cmd/wellhead wires it from the environment.
 type Deps struct {
 	Version     string
+	Stdin       io.Reader
 	Stdout      io.Writer
 	Stderr      io.Writer
 	Prompt      prompt.Prompter
@@ -62,11 +63,12 @@ Usage:
   wellhead lint [--require-purpose] [--store NAME]... [--exclude GLOB]... [PATH]...
   wellhead inventory [--origin ORIGIN]... [--store NAME]... [--exclude GLOB]... [-o table|json] [PATH]...
   wellhead missing [--namespace NS] [--verify] [--all] [--write-only]
+                   [--mount STORE=MOUNT]... [--exclude GLOB]... [PATH|-]...
   wellhead seed [--rotate] [--write-only] [--no-sync] [--timeout 2m] NAMESPACE/NAME [FIELD=@FILE]...
   wellhead version
 
-lint and inventory read manifests on disk only. missing and seed read the cluster from KUBECONFIG and
-the vault from VAULT_ADDR and VAULT_TOKEN (or BAO_ADDR and BAO_TOKEN); a token that may write a path
+lint and inventory read manifests on disk only. missing reads the manifests at PATH, or on standard input
+for -, and without either the cluster. missing and seed read the cluster from KUBECONFIG and the vault from VAULT_ADDR and VAULT_TOKEN (or BAO_ADDR and BAO_TOKEN); a token that may write a path
 but not read it works too. Exit status: 0 clean, 1 findings, 2 usage or connection errors.
 `
 

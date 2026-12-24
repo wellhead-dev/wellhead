@@ -17,8 +17,12 @@ type target struct {
 	whole  bool
 }
 
+type storeGetter interface {
+	GetStore(ctx context.Context, kind, ns, name string) (map[string]any, error)
+}
+
 type stores struct {
-	cluster Cluster
+	cluster storeGetter
 	cache   map[string]storeResult
 }
 

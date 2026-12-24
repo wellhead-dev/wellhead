@@ -125,15 +125,16 @@ func scanFile(path string, keep func(map[string]any) bool) ([]Document, error) {
 	if err != nil {
 		return nil, err
 	}
-	return parse(path, data, keep)
+	return ParseFor(path, data, keep)
 }
 
 // Parse returns the ExternalSecrets in YAML data, including those inside a v1 List.
 func Parse(path string, data []byte) ([]Document, error) {
-	return parse(path, data, IsExternalSecret)
+	return ParseFor(path, data, IsExternalSecret)
 }
 
-func parse(path string, data []byte, keep func(map[string]any) bool) ([]Document, error) {
+// ParseFor is Parse for every object keep accepts.
+func ParseFor(path string, data []byte, keep func(map[string]any) bool) ([]Document, error) {
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	var docs []Document
 	for {

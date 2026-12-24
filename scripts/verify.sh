@@ -10,4 +10,5 @@ helm lint deploy/charts/wellhead
 helm lint deploy/charts/wellhead --set admissionPolicy.validationActions='{Deny}' --set kyverno.enabled=true --set 'storeNames={vault}'
 helm template wellhead deploy/charts/wellhead >/dev/null
 bash scripts/check-policy-offline.sh
+bash scripts/test-push-chart.sh
 actionlint

@@ -10,6 +10,12 @@
   configMigration: true,
   labels: ['dependencies'],
   minimumReleaseAge: '3 days',
+  // The app may read commit statuses and not write them. Renovate aborts the whole run when it cannot
+  // write one, so it writes none. An update younger than minimumReleaseAge gets no branch either way.
+  statusCheckNames: {
+    minimumReleaseAge: null,
+    artifactError: null,
+  },
   osvVulnerabilityAlerts: true,
   dependencyDashboard: {
     osvVulnerabilitySummary: 'unresolved',

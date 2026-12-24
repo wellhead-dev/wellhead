@@ -34,7 +34,7 @@ jobs:
           build-mode: manual
           queries: security-extended
       - name: Build every package
-        run: mise exec -- go build ./...
+        run: go build ./...
       - uses: github/codeql-action/analyze@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
         with:
           category: /language:go

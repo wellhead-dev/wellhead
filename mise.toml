@@ -4,7 +4,7 @@ lockfile = true
 [tools]
 go = "1.27.5"
 golangci-lint = "2.16.0"
-goreleaser = "2.20.6"
+goreleaser = "2.20.7"
 cosign = "3.1.7"
 helm = "4.3.3"
 node = "26.15.1"

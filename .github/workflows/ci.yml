@@ -24,6 +24,8 @@ jobs:
           cache: false
       - run: mise run setup
       - run: mise run verify
+      - name: Fail when a tool changed a tracked file, because the release refuses a dirty checkout
+        run: git diff --exit-code
       - name: Every file carries a licence and a copyright
         run: mise run reuse
       - name: The release configuration builds every binary, archive and SBOM

@@ -59,6 +59,9 @@ func TestMissingManifestsFromStdinWithMount(t *testing.T) {
 	if !strings.Contains(out, "kv/team/api") || !strings.Contains(out, "absent") || strings.Contains(out, "token") {
 		t.Fatalf("want only the absent field:\n%s", out)
 	}
+	if !strings.Contains(out, "missing  no wellhead.dev/origin annotation\n") {
+		t.Fatalf("want the missing annotation named and no more:\n%s", out)
+	}
 	if !strings.Contains(h.err.String(), "1 ExternalSecrets in the manifests, 0 not checked") {
 		t.Fatalf("got %s", h.err.String())
 	}

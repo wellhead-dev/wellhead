@@ -8,8 +8,8 @@ helm template my-chart | wellhead missing --mount vault=secret -
 
 ```text
 EXTERNALSECRET  ORIGIN  PATH                  FIELD     STATE    DETAIL
-shop/database   -       secret/shop/database  password  missing  no wellhead.dev/origin; nobody knows who writes it
-shop/registry   -       secret/shop/registry  *         missing  no wellhead.dev/origin; nobody knows who writes it
+shop/database   -       secret/shop/database  password  missing  no wellhead.dev/origin annotation
+shop/registry   -       secret/shop/registry  *         missing  no wellhead.dev/origin annotation
 3 fields: 2 missing, 0 rejected, 0 unknown, 1 ok
 2 ExternalSecrets in the manifests, 0 not checked
 ```
@@ -19,9 +19,8 @@ your manifests, looks each path and field up in your vault, and lists what is no
 cluster and no changes to your manifests, and it never prints a value. The exit status is 1 when something
 is missing, so it can stop a CI job.
 
-When you want more than the list, annotate an ExternalSecret with where its value comes from. Then
-`wellhead seed` can ask a person for the value and test it before it is written, and `wellhead lint` and an
-admission policy can require the annotations.
+Annotate an ExternalSecret with where its value comes from, and `wellhead seed` can ask a person for the
+value and test it before it is written. `wellhead lint` and an admission policy can require the annotations.
 
 **Status: alpha.** The annotation spec is `v1alpha1` and may change before v1.
 [Releases](https://github.com/wellhead-dev/wellhead/releases) lists what each version changed.
@@ -31,7 +30,7 @@ admission policy can require the annotations.
 | `wellhead missing` | Vault and OpenBao, KV version 2 | No |
 | `wellhead inventory` | ExternalSecrets on any store | No |
 | `wellhead seed` | Vault and OpenBao, KV version 2 | Yes |
-| `wellhead lint` and the admission policy | ExternalSecrets on any store | They check them |
+| `wellhead lint` and the admission policy | ExternalSecrets on any store | No; they report what is missing or wrong |
 
 ## Try it
 
@@ -100,7 +99,8 @@ the path, so wellhead cannot know their names yet.
 
 ### Say where a value comes from
 
-"Nobody knows who writes it" is what the annotations solve. Describe the registry login, and ask again:
+Neither ExternalSecret has a `wellhead.dev/origin` annotation, so `missing` cannot tell you how to fill the
+gap. Annotate the registry login, and ask again:
 
 ```sh
 cat > registry.yaml <<'EOF'
@@ -172,12 +172,12 @@ as `dev`. To check the signature as well as the checksum, see
 
 ## Why
 
-ESO copies values out of a vault. Nothing records how a value gets into the vault, so:
+ESO copies values out of a vault. An ExternalSecret has no field for how a value gets into the vault, so:
 
 - a value a person must provide can sit unseeded for days while a fail-soft consumer logs
   "not present yet; skipping";
-- which values a person must bring, and where to get them, lives in comments and runbooks that nothing
-  checks;
+- which values a person must bring, and where to get them, is written in comments and runbooks, which
+  `helm lint` does not read;
 - ESO's status stops at the first failing `data[]` entry and hides the rest.
 
 Other tools do part of this:
@@ -231,8 +231,8 @@ wellhead missing            # add --verify to run each check on the values that 
 ```
 
 `--mount STORE=MOUNT` gives the KV version 2 mount of a store the manifests do not include. `missing` exits 2
-when it knows no mount for an ExternalSecret, rather than leaving it out quietly. `--namespace` is also the
-namespace of every manifest that names none. The reasoning is in
+when it knows no mount for an ExternalSecret. `--namespace` is also the namespace of every manifest that
+names none. The reasoning is in
 [ADR-0011](docs/adrs/0011-missing-reads-manifests-or-standard-input-instead-of-a-cluster.md).
 
 `missing` also shows a value as `expiring` when the `expires` stored next to it is less than 14 days away,

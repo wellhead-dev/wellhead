@@ -161,7 +161,7 @@ func missing(ctx context.Context, args []string, d Deps, secrets *redact.Set) (i
 func hint(s spec.Spec, ref string) string {
 	switch s.Origin {
 	case "":
-		return "no wellhead.dev/origin; nobody knows who writes it"
+		return "no wellhead.dev/origin annotation"
 	case spec.Minted:
 		return "minted: waiting for the controller that writes it"
 	case spec.Projected:

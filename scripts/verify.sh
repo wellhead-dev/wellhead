@@ -12,3 +12,4 @@ helm template wellhead deploy/charts/wellhead >/dev/null
 bash scripts/check-policy-offline.sh
 bash scripts/test-push-chart.sh
 actionlint
+uv run --no-project scripts/brand.py --check

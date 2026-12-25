@@ -25,6 +25,10 @@ description = "Install the pinned toolchain"
 run = "bash scripts/verify.sh"
 description = "Format, vet, build, test, lint, and check the chart and its policy offline"
 
+[tasks.brand]
+run = "uv run --no-project scripts/brand.py"
+description = "Write the logo files in docs/brand"
+
 [tasks.admission]
 run = "bash scripts/admission-test.sh"
 description = "Run the policy fixtures against a live API server (needs a cluster in the current context)"

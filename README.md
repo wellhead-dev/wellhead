@@ -1,4 +1,9 @@
-# wellhead
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/lockup-horizontal-night.svg">
+    <img src="docs/brand/lockup-horizontal.svg" alt="wellhead" height="64">
+  </picture>
+</h1>
 
 Which secrets are missing, before you install?
 

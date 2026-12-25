@@ -14,3 +14,9 @@ path = ["**/*.md", "docs/**/*.png", "docs/**/*.svg"]
 precedence = "aggregate"
 SPDX-FileCopyrightText = "2026 The wellhead Authors"
 SPDX-License-Identifier = "CC-BY-4.0"
+
+[[annotations]]
+path = ["docs/brand/*.svg", "docs/brand/png/*.png"]
+precedence = "aggregate"
+SPDX-FileCopyrightText = "2026 The wellhead Authors"
+SPDX-License-Identifier = "Apache-2.0"

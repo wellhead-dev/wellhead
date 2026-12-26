@@ -39,6 +39,8 @@ const help = `wellhead is the real program. helm, kubectl and what they talk to 
   helm install shop ./shop
   kubectl get pods
   kubectl get externalsecret
+  wellhead missing --namespace shop
+  wellhead seed --missing --namespace shop
   wellhead missing --all --mount vault=secret platform
   wellhead inventory platform
   wellhead help

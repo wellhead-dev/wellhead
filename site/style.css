@@ -147,6 +147,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .gain > div > p { margin-top: 1.125rem; color: var(--soft); }
 .gain code { color: var(--ink); }
 .why { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem clamp(2rem, 4vw, 3.5rem); margin-top: 3.5rem; }
+.lede, .after { max-width: 44rem; margin-top: 1.125rem; color: var(--soft); }
+.after { margin-top: 2.5rem; }
+.case p code { color: var(--ink); }
 .why p { margin-top: 0.5rem; color: var(--soft); }
 .why p code { color: var(--ink); }
 .box { min-width: 0; border: 1px solid var(--line); background: var(--panel); color: var(--ink); }

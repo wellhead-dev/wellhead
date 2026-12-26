@@ -169,6 +169,14 @@ func TestThePageOpensWithRealOutput(t *testing.T) {
 	run("accepted", 0, "wellhead seed -f shop.yaml --mount vault=secret shop/mail")
 	v = visit(t)
 	run("without", 0, "helm install shop ./shop", "kubectl get pods", "kubectl get externalsecret")
+	v = visit(t)
+	v.types("helm install shop ./shop", 0)
+	pods := "$ kubectl get pods\n" + v.types("kubectl get pods", 0) + "\n"
+	run("live-find", 1, "wellhead missing --namespace shop")
+	want["live-find"] = pods + want["live-find"]
+	v.answers.list = []string{"a-long-password", playground.MailKey}
+	run("live-fill", 0, "wellhead seed --missing --namespace shop")
+	run("live-done", 0, "kubectl get pods")
 	for id, text := range want {
 		if got := shown(id); got != text {
 			t.Errorf("%s: the page shows\n%s\nthe terminal prints\n%s", id, got, text)

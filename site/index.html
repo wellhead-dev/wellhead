@@ -107,6 +107,45 @@ shop/mail       provided  secret/shop/mail      api_key   <span class="no">missi
   </div>
 </section>
 
+<section class="wrap part" aria-labelledby="live-title">
+  <h2 id="live-title">Use it on the cluster you already run</h2>
+  <p class="lede">wellhead runs on your own machine, with your kubectl context and your vault login. It reads the ExternalSecrets in the cluster, also when Argo CD or Flux put them there. You install nothing in the cluster for this.</p>
+  <div class="pair">
+    <div class="case"><div><h3>See what a pod is waiting for</h3><p>Ask for a whole namespace, or for one workload with <code>--for deployment/shop</code>.</p></div>
+    <div class="box"><p class="name">The pod does not start</p><pre tabindex="0" role="region" aria-label="wellhead finds the missing values in the cluster"><code id="live-find"><b>$ kubectl get pods</b>
+NAME                   READY   STATUS                       RESTARTS
+shop-7d9c5b8f6-x4k2p   0/1     <span class="no">CreateContainerConfigError</span>   0
+
+<b>$ wellhead missing --namespace shop</b>
+EXTERNALSECRET  ORIGIN    PATH                  FIELD     STATE    DETAIL
+shop/database   provided  secret/shop/database  password  <span class="no">missing</span>  wellhead seed shop/database
+shop/mail       provided  secret/shop/mail      api_key   <span class="no">missing</span>  wellhead seed shop/mail
+3 fields: 2 missing, 0 rejected, 0 unknown, 1 ok</code></pre></div></div>
+    <div class="case"><div><h3>Fill it in</h3><p>wellhead asks for each missing value, tests it and writes it to the vault. Then it has External Secrets Operator sync, and waits until the secret is ready.</p></div>
+    <div class="box"><p class="name">From vault to cluster</p><pre tabindex="0" role="region" aria-label="wellhead fills the missing values and syncs them"><code id="live-fill"><b>$ wellhead seed --missing --namespace shop</b>
+shop/database (provided)
+  Lets the shop log in to its database.
+  Database console, users, shop, set a password.
+password for secret/shop/database: <span class="dot">••••••••</span>
+  format: <span class="yes">accepted</span>: password match the expected format
+  <span class="yes">wrote</span> password to secret/shop/database (version 2)
+shop/mail (provided)
+  Sends order confirmations.
+  Mail provider, API keys, create one for the shop.
+api_key for secret/shop/mail: <span class="dot">••••••••</span>
+  http: <span class="yes">accepted</span>: GET https://api.mail.example/v1/me answered HTTP 200
+  <span class="yes">wrote</span> api_key to secret/shop/mail (version 1)
+  shop/database is Ready
+  shop/mail is Ready
+2 ExternalSecrets, 2 seeded</code></pre></div></div>
+    <div class="case"><div><h3>The pod starts</h3><p>Kubernetes keeps retrying, so the pod starts once its secrets are there. You do not have to deploy again.</p></div>
+    <div class="box"><p class="name">Running</p><pre tabindex="0" role="region" aria-label="The pod is running"><code id="live-done"><b>$ kubectl get pods</b>
+NAME                   READY   STATUS    RESTARTS
+shop-7d9c5b8f6-x4k2p   1/1     <span class="yes">Running</span>   0</code></pre></div></div>
+  </div>
+  <p class="after">Want the cluster to guard this too? The <a href="https://github.com/wellhead-dev/wellhead/blob/development/docs/commands.md#admission-policy">admission policy</a> warns about an ExternalSecret that does not say where its value comes from, and can refuse it.</p>
+</section>
+
 <section class="wrap part" aria-labelledby="list-title">
   <div class="gain"><div><h2 id="list-title">All your secrets in one list, with who renews them</h2>
   <p>See which secrets your cluster uses, which ones rotate by themselves and which one is about to expire. The list comes from the ExternalSecrets in your own repository, checked against your vault.</p></div>

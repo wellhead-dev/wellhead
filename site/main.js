@@ -17,7 +17,7 @@ const missing = 'helm template shop ./shop | wellhead missing --mount vault=secr
 const render = 'helm template shop ./shop > shop.yaml';
 const seed = 'wellhead seed -f shop.yaml --mount vault=secret --missing';
 const overview = 'wellhead missing --all --mount vault=secret platform';
-const words = [missing, render, seed, overview, 'helm install shop ./shop', 'kubectl get pods', 'kubectl get externalsecret', 'wellhead missing', 'wellhead inventory platform', 'wellhead lint ./shop', 'wellhead help', 'cat shop/templates/secrets.yaml', 'ls', 'help', 'clear', 'reset'];
+const words = [missing, render, seed, overview, 'helm install shop ./shop', 'kubectl get pods', 'kubectl get externalsecret', 'wellhead missing --namespace shop', 'wellhead seed --missing --namespace shop', 'wellhead inventory platform', 'wellhead lint ./shop', 'wellhead help', 'cat shop/templates/secrets.yaml', 'ls', 'help', 'clear', 'reset'];
 const marks = /(SecretSyncedError|CreateContainerConfigError|(?<!\d )\brejected\b|\bmissing\b(?= {2})|\bexpiring\b(?= {2})|\bFalse\b|\bcancelled\b)|(\baccepted\b|\bSecretSynced\b|\bRunning\b|\bdeployed\b|\bwrote\b|\bTrue\b)|•+/g;
 
 const screen = document.getElementById('screen');
@@ -92,9 +92,9 @@ function suggestions() {
   }
   const complete = state.values.every((value) => value.present);
   if (!complete) {
-    const fill = ['Fill in what is missing', state.rendered ? [seed] : [render, seed]];
+    const fill = ['Fill in what is missing', state.installed ? ['wellhead seed --missing --namespace shop'] : state.rendered ? [seed] : [render, seed]];
     return state.installed
-      ? [fill, ['Ask Kubernetes why', ['kubectl get externalsecret']], ['Ask wellhead why', [missing]]]
+      ? [fill, ['Ask Kubernetes why', ['kubectl get externalsecret']], ['Ask wellhead why', ['wellhead missing --namespace shop']]]
       : [fill, ['Install without checking', ['helm install shop ./shop', 'kubectl get pods']], ['See every secret', [overview]]];
   }
   if (!state.installed) return [['Install the chart', ['helm install shop ./shop', 'kubectl get pods']], ['Check again', [missing]]];

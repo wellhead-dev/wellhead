@@ -42,7 +42,7 @@ token() {
 reader="$(token reader '
   path "secret/data/openbao-test/*"     { capabilities = ["create", "read", "update"] }
   path "secret/metadata/openbao-test/*" { capabilities = ["read", "update"] }')"
-# The policy the README gives to a person who may write a value and not read it back.
+# The policy docs/commands.md gives to a person who may write a value and not read it back.
 writer="$(token writer '
   path "secret/data/openbao-test/*"     { capabilities = ["create", "patch"] }
   path "secret/metadata/openbao-test/*" { capabilities = ["read", "update"] }')"

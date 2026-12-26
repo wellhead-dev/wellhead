@@ -90,7 +90,7 @@ shop/registry   -       secret/shop/registry  *         missing  no wellhead.dev
         <li><button type="button" data-scene="ask">Ask your coding agent</button></li>
         <li><button type="button" data-scene="source">Say where a value comes from</button></li>
         <li><button type="button" data-scene="enter">Enter the values</button></li>
-        <li><button type="button" data-scene="check">Look again</button></li>
+        <li><button type="button" data-scene="check">Upgrade the chart</button></li>
       </ul>
     </nav>
     <div class="terminal">
@@ -99,7 +99,7 @@ shop/registry   -       secret/shop/registry  *         missing  no wellhead.dev
         <p>Helm calls the release deployed. The app cannot start, because its secrets were never made.</p>
         <pre tabindex="0" role="region" aria-label="Install the chart"><code><b>$ helm install shop ./shop -n shop</b>
 NAME: shop
-LAST DEPLOYED: Sat Dec 26 12:55:06 2026
+LAST DEPLOYED: Sat Dec 26 13:29:42 2026
 NAMESPACE: shop
 <em>STATUS: deployed</em>
 REVISION: 1
@@ -129,7 +129,7 @@ shop/registry   -       secret/shop/registry  *         missing  no wellhead.dev
       </div>
       <div class="scene" id="scene-source">
         <h3>Say where a value comes from</h3>
-        <p>The agent asks you once and writes the answer on the ExternalSecret. Upgrade the chart, and the next person can read it there too.</p>
+        <p>The agent asks you once and writes the answer on the ExternalSecret, where the next person can read it.</p>
         <pre tabindex="0" role="region" aria-label="Say where a value comes from"><code>annotations:
   wellhead.dev/origin: provided
   wellhead.dev/purpose: Pulls the images of the shop. Without it new pods do not start.
@@ -142,8 +142,16 @@ shop/registry   -       secret/shop/registry  *         missing  no wellhead.dev
       </div>
       <div class="scene" id="scene-enter">
         <h3>Enter the values</h3>
-        <p>You do this yourself, in your own terminal and outside the chat with the agent. wellhead tries the login on the registry before it writes it. You enter the database password the same way.</p>
-        <pre tabindex="0" role="region" aria-label="Enter the values"><code><b>$ wellhead seed shop/registry</b>
+        <p>You do this yourself, in your own terminal and outside the chat with the agent. wellhead tries the login on the registry before it writes it.</p>
+        <pre tabindex="0" role="region" aria-label="Enter the values"><code><b>$ helm template shop ./shop --namespace shop &gt; shop.yaml</b>
+
+<b>$ wellhead seed -f shop.yaml --mount vault=secret --namespace shop --missing</b>
+shop/database (provided)
+  Lets the shop log in to its database.
+  Database console, users, shop, set a password.
+password for secret/shop/database (hidden):
+  format: accepted: password match the expected format
+  wrote password to secret/shop/database (version 2)
 shop/registry (provided)
   Pulls the images of the shop. Without it new pods do not start.
   Registry, robot accounts, create one with pull rights on the shop project.
@@ -151,20 +159,30 @@ username for secret/shop/registry: robot-shop
 password for secret/shop/registry (hidden):
   http: accepted: GET https://registry.example.com/v2/ answered HTTP 200
   wrote password, username to secret/shop/registry (version 1)
-  shop/registry is Ready</code></pre>
+not synced: seed read the manifests, not the cluster</code></pre>
       </div>
       <div class="scene" id="scene-check">
-        <h3>Look again</h3>
-        <p>The operator has made the secrets, and the app can start.</p>
-        <pre tabindex="0" role="region" aria-label="Look again"><code><b>$ kubectl get externalsecret -n shop</b>
+        <h3>Upgrade the chart</h3>
+        <p>The values are in the vault. The operator makes the secrets, and the app can start.</p>
+        <pre tabindex="0" role="region" aria-label="Upgrade the chart"><code><b>$ helm upgrade shop ./shop -n shop</b>
+Release &quot;shop&quot; has been upgraded. Happy Helming!
+NAME: shop
+LAST DEPLOYED: Sat Dec 26 13:29:50 2026
+NAMESPACE: shop
+<em>STATUS: deployed</em>
+REVISION: 2
+DESCRIPTION: Upgrade complete
+TEST SUITE: None
+
+<b>$ kubectl get externalsecret -n shop</b>
 NAME       STORETYPE            STORE   REFRESH INTERVAL   STATUS         READY   LAST SYNC
 database   ClusterSecretStore   vault   1h0m0s             <em>SecretSynced</em>   True    6s
-registry   ClusterSecretStore   vault   1h0m0s             <em>SecretSynced</em>   True    3s</code></pre>
+registry   ClusterSecretStore   vault   1h0m0s             <em>SecretSynced</em>   True    6s</code></pre>
       </div>
       <button type="button" class="next" hidden>Next: <span></span></button>
     </div>
   </div>
-  <p class="source">The output is from wellhead 0.4.1 and External Secrets Operator 3.0.0, with a stand-in for the registry. We ran the skill’s commands by hand, so your agent will word things differently.</p>
+  <p class="source">The output is from wellhead 0.5.0 and External Secrets Operator 3.0.0, with a stand-in for the registry and without the lines that sum up. We ran the skill’s commands by hand, so your agent will word things differently.</p>
 </section>
 
 <section class="cobalt" aria-labelledby="seed-title">
@@ -208,10 +226,10 @@ api_key for secret/shop/mail (hidden):
   <h2 id="commands-title">Start with <code>missing</code>. Add the rest when you need it.</h2>
   <dl>
     <div><dt><a href="https://github.com/wellhead-dev/wellhead/blob/development/docs/commands.md#wellhead-missing">missing</a></dt><dd><strong>Before you install.</strong> Lists the fields the vault does not hold. Works on charts without annotations.</dd></div>
-    <div><dt><a href="https://github.com/wellhead-dev/wellhead/blob/development/docs/commands.md#wellhead-seed">seed</a></dt><dd><strong>When someone has to enter a value.</strong> Asks for it, tests it, writes it to the vault.</dd></div>
+    <div><dt><a href="https://github.com/wellhead-dev/wellhead/blob/development/docs/commands.md#wellhead-seed">seed</a></dt><dd><strong>When someone has to enter a value.</strong> Asks for it, tests it, writes it to the vault. Works before the install too.</dd></div>
     <div><dt><a href="https://github.com/wellhead-dev/wellhead/blob/development/docs/commands.md#wellhead-lint">lint</a></dt><dd><strong>In CI.</strong> Fails when an ExternalSecret does not say where its value comes from.</dd></div>
     <div><dt><a href="https://github.com/wellhead-dev/wellhead/blob/development/docs/commands.md#admission-policy">admission policy</a></dt><dd><strong>In the cluster.</strong> Warns about the same rules, or denies when you turn that on.</dd></div>
-    <div><dt><a href="https://github.com/wellhead-dev/wellhead/blob/development/docs/commands.md#wellhead-inventory">inventory</a></dt><dd><strong>For other tools.</strong> Lists the vault paths your manifests read, as a table or JSON.</dd></div>
+    <div><dt><a href="https://github.com/wellhead-dev/wellhead/blob/development/docs/commands.md#wellhead-inventory">inventory</a></dt><dd><strong>For other tools.</strong> Lists the vault paths your manifests read, as a table, JSON or a Markdown page.</dd></div>
   </dl>
   <div class="access">
     <h3>What it does with your secrets</h3>

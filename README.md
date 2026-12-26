@@ -70,7 +70,10 @@ shop/registry   -       secret/shop/registry  *         missing  no wellhead.dev
 In `--mount vault=secret`, `vault` is the name of the store your ExternalSecrets refer to and `secret` is the
 KV mount it reads. The exit status is 1 when something is missing, so it can stop a CI job.
 
-No vault at hand? [Try it with a throwaway one](docs/try-it.md) on your own machine.
+### Try it
+
+No cluster and no vault at hand? [This tour](docs/try-it.md) downloads wellhead, starts a throwaway vault on
+your own machine and finds the two missing values from the picture.
 
 ## What it does, step by step
 

@@ -2,6 +2,7 @@
 package spec
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"sort"
@@ -61,7 +62,8 @@ func (s Spec) Exception() bool {
 
 var lifetimeRE = regexp.MustCompile(`^([1-9][0-9]*)([hdw])$`)
 
-// Parse reads the annotations. It does not enforce the rules; the policy package does.
+// Parse reads the annotations. It does not enforce the rules; the policy package does. A value it cannot
+// read is in the error and left empty in the Spec; the other values are still set.
 func Parse(ann map[string]string) (Spec, error) {
 	s := Spec{
 		Origin:   Origin(ann[Prefix+"origin"]),
@@ -82,28 +84,29 @@ func Parse(ann map[string]string) (Spec, error) {
 		}
 		s.Checks = append(s.Checks, c)
 	}
+	var errs []error
 	if v := ann[Prefix+"expires"]; v != "" {
-		t, err := time.Parse(time.DateOnly, v)
-		if err != nil {
-			return s, fmt.Errorf("wellhead.dev/expires: %w", err)
+		if t, err := time.Parse(time.DateOnly, v); err != nil {
+			errs = append(errs, fmt.Errorf("wellhead.dev/expires: %w", err))
+		} else {
+			s.Expires = t
 		}
-		s.Expires = t
 	}
 	if v := ann[Prefix+"lifetime"]; v != "" {
-		d, err := ParseLifetime(v)
-		if err != nil {
-			return s, err
+		if d, err := ParseLifetime(v); err != nil {
+			errs = append(errs, err)
+		} else {
+			s.Lifetime = d
 		}
-		s.Lifetime = d
 	}
 	if v, ok := ann[Prefix+"rotate-on-compromise"]; ok {
-		b, err := strconv.ParseBool(v)
-		if err != nil {
-			return s, fmt.Errorf("wellhead.dev/rotate-on-compromise: %w", err)
+		if b, err := strconv.ParseBool(v); err != nil {
+			errs = append(errs, fmt.Errorf("wellhead.dev/rotate-on-compromise: %w", err))
+		} else {
+			s.RotateOnCompromise = &b
 		}
-		s.RotateOnCompromise = &b
 	}
-	return s, nil
+	return s, errors.Join(errs...)
 }
 
 // ParseLifetime reads a lifetime such as 90d, 12w or 36h.

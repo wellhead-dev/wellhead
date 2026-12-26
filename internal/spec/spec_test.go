@@ -53,6 +53,16 @@ func TestParseFoldsPurpose(t *testing.T) {
 	}
 }
 
+func TestParseKeepsWhatItCanRead(t *testing.T) {
+	s, err := spec.Parse(map[string]string{
+		"wellhead.dev/expires":  "next week",
+		"wellhead.dev/lifetime": "90d",
+	})
+	if err == nil || !s.Expires.IsZero() || s.Lifetime != 90*24*time.Hour {
+		t.Fatalf("got %+v, %v", s, err)
+	}
+}
+
 func TestPaths(t *testing.T) {
 	es := map[string]any{
 		"metadata": map[string]any{"annotations": map[string]any{"wellhead.dev/fields": "username password"}},

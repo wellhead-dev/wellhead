@@ -91,9 +91,9 @@ manifests, as long as the workload is in them. The reasoning is in
 
 ## `wellhead seed`
 
-Seed one ExternalSecret. wellhead shows `purpose` and `how`, asks each missing field without echo
-(`plain` fields are shown), runs the checks, writes with check-and-set, records `seeded-by`, `seeded-at` and
-`expires` as KV custom metadata, then forces ESO to sync and waits for Ready:
+Seed one ExternalSecret. wellhead shows `purpose` and `how`, asks each missing field and shows
+dots for what you type or paste (`plain` fields are shown), runs the checks, writes with check-and-set, records
+`seeded-by`, `seeded-at` and `expires` as KV custom metadata, then forces ESO to sync and waits for Ready:
 
 ```sh
 wellhead seed apps/registry
@@ -103,6 +103,9 @@ wellhead seed apps/github-app private_key=@./app.pem   # a file, read once; valu
 Next to those keys `seed` keeps a field record: `seeded-fields`, the top-level field names at the path
 after its write, and `seeded-version`, the KV version that write made. The record counts only while
 `seeded-version` is the path's current version.
+
+After Enter every value shows the same number of dots, so the screen does not give its length away. Ctrl+U
+clears what you entered and Ctrl+C stops at once, without writing it. Values can also come from a pipe, one per line.
 
 ### Replace one value
 

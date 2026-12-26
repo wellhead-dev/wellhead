@@ -128,7 +128,7 @@ $ wellhead seed shop/mail
 shop/mail (provided)
   Sends order confirmations.
   Mail provider, API keys, create one for the shop.
-api_key for secret/shop/mail (hidden):
+api_key for secret/shop/mail: ••••••••
   http: rejected: https://api.mail.example/v1/me refuses it (HTTP 401)
 wellhead: rejected; nothing written
 ```
@@ -136,7 +136,7 @@ wellhead: rejected; nothing written
 And then the right one:
 
 ```text
-api_key for secret/shop/mail (hidden):
+api_key for secret/shop/mail: ••••••••
   http: accepted: GET https://api.mail.example/v1/me answered HTTP 200
   wrote api_key to secret/shop/mail (version 1)
   shop/mail is Ready

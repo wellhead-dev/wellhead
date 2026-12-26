@@ -27,7 +27,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/brand/overview-night.svg">
-    <img src="docs/brand/overview.svg" width="640" alt="The chart asks for three things. The vault holds the username of shop/database. Its password and everything at shop/registry are missing.">
+    <img src="docs/brand/overview.svg" width="640" alt="In your chart: the username and password of shop/database, and everything at shop/registry. In your vault: only the username. The rest is missing.">
   </picture>
 </p>
 
@@ -88,7 +88,7 @@ KV mount it reads.
 ### Try it
 
 No vault at hand? [This tour](docs/try-it.md) downloads wellhead, starts a throwaway vault on your own machine
-and finds the two missing values from the picture. It needs no cluster.
+and finds what is missing in the picture above. It needs no cluster.
 
 ## Fill the gap, and test the value first
 

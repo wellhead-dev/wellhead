@@ -14,8 +14,8 @@ GREY, GREY_NIGHT = "#5B636E", "#97A1AE"
 SANS = "'IBM Plex Sans', -apple-system, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif"
 MONO = "'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace"
 OVERVIEW_ALT = (
-    "The chart asks for three things. The vault holds the username of shop/database. "
-    "Its password and everything at shop/registry are missing."
+    "In your chart: the username and password of shop/database, and everything at shop/registry. "
+    "In your vault: only the username. The rest is missing."
 )
 UNIT = 4
 BRACE = [
@@ -85,8 +85,8 @@ def overview(ink, muted, accent, ground):
         "@media(prefers-reduced-motion:reduce){.row{animation:none}}</style>",
         f'<rect x="1" y="1" width="638" height="286" rx="15" fill="{ground}" stroke="{muted}" '
         'stroke-opacity=".35" stroke-width="2"/>',
-        text(32, 48, "Your chart asks for", muted, 18, SANS),
-        text(424, 48, "Your vault has", muted, 18, SANS),
+        text(32, 48, "In your chart", muted, 18, SANS),
+        text(424, 48, "In your vault", muted, 18, SANS),
         f'<path d="M32 72H608" stroke="{muted}" stroke-opacity=".35" stroke-width="2"/>',
     ]
     for i, (y, name, field, held) in enumerate(rows):

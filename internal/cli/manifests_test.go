@@ -74,12 +74,12 @@ func TestMissingManifestsNamespaceFillsInAndFilters(t *testing.T) {
 	if code := offline(h, annotated+"---\n"+other, "--namespace", "apps", "--mount", "shared=kv", "-"); code != 1 {
 		t.Fatalf("exit %d: %s", code, h.err.String())
 	}
-	if out := h.out.String(); !strings.Contains(out, "once applied: wellhead seed apps/api") || strings.Contains(out, "elsewhere") {
+	if out := h.out.String(); !strings.Contains(out, "wellhead seed -f FILE --mount shared=kv apps/api") || strings.Contains(out, "elsewhere") {
 		t.Fatalf("got:\n%s", out)
 	}
 	h = newHarness()
 	offline(h, annotated, "--mount", "shared=kv", "-")
-	if !strings.Contains(h.out.String(), "once applied: wellhead seed NAMESPACE/api") {
+	if !strings.Contains(h.out.String(), "wellhead seed -f FILE --mount shared=kv NAMESPACE/api") {
 		t.Fatalf("got:\n%s", h.out.String())
 	}
 }
@@ -137,5 +137,22 @@ func TestMissingManifestsRefusesEmptyInputAndMixedFlags(t *testing.T) {
 		if code := offline(h, "\n", c.args...); code != 2 || !strings.Contains(h.err.String(), c.want) {
 			t.Errorf("%v: exit %d, %s", c.args, code, h.err.String())
 		}
+	}
+}
+
+func TestMissingManifestsHintIsACommandSeedTakes(t *testing.T) {
+	annotated := strings.Replace(rendered, "name: api", "name: api, namespace: apps, annotations: { wellhead.dev/origin: provided, wellhead.dev/how: ask, wellhead.dev/verify: none }", 1)
+	dir := t.TempDir()
+	app := write(t, dir, "app.yaml", annotated)
+	h := newHarness()
+	offline(h, "", "--mount", "shared=kv", "--exclude", "*.txt", app)
+	want := "wellhead seed -f " + app + " --mount shared=kv --exclude '*.txt' apps/api"
+	if !strings.Contains(h.out.String(), want+"\n") {
+		t.Fatalf("want %q in:\n%s", want, h.out.String())
+	}
+	args := strings.Fields(strings.ReplaceAll(strings.TrimPrefix(want, "wellhead "), "'", ""))
+	h.prompt.answers = []string{"v4lue"}
+	if code := h.run(args...); code != 0 {
+		t.Fatalf("the hint exits %d: %s", code, h.err.String())
 	}
 }

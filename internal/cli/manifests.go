@@ -138,12 +138,30 @@ func (m *manifests) GetWorkload(_ context.Context, kind manifest.WorkloadKind, n
 	return found, nil
 }
 
-func onceApplied(r row) string {
+func seedFrom(args, excludes []string, mounts mountFlag) string {
+	var b strings.Builder
+	b.WriteString("wellhead seed")
+	for _, arg := range args {
+		if arg == stdinArg {
+			arg = "FILE"
+		}
+		b.WriteString(" -f " + arg)
+	}
+	for _, store := range sortedKeys(mounts) {
+		b.WriteString(" --mount " + store + "=" + mounts[store])
+	}
+	for _, glob := range excludes {
+		b.WriteString(" --exclude '" + glob + "'")
+	}
+	return b.String()
+}
+
+func seedHint(r row, command string) string {
 	if r.detail != "wellhead seed "+r.ref {
 		return r.detail
 	}
 	if !strings.Contains(r.ref, "/") {
-		return "once applied: wellhead seed NAMESPACE/" + r.ref
+		return command + " NAMESPACE/" + r.ref
 	}
-	return "once applied: " + r.detail
+	return command + " " + r.ref
 }

@@ -37,7 +37,7 @@ pinned one, set the `version` input:
 
 ## Every night
 
-A value can go missing, or be revoked, without a change in Git. A scheduled `missing` job goes red when that
+A value can go missing, expire or be revoked without a change in Git. A scheduled `missing` job goes red when that
 happens. The runner must be able to reach your vault:
 
 ```yaml
@@ -53,17 +53,19 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: wellhead-dev/wellhead@<release>
-      - run: wellhead missing --mount vault=secret kubernetes/
+      - run: wellhead missing --fail-on expiring --mount vault=secret kubernetes/
         env:
           VAULT_ADDR: https://vault.example.com
           VAULT_TOKEN: ${{ secrets.VAULT_TOKEN }}
 ```
 
 - The token needs `read` on the data paths. With `--write-only` it needs only the metadata. Then an absent
-  path still fails the job, but a field that wellhead did not write shows as `unknown` and does not.
+  path still fails the job, but a field that wellhead did not write shows as `unknown` and does not, unless
+  you add `--fail-on unknown`.
 - `--verify` also runs the [checks](verifiers.md) of each ExternalSecret and fails on a rejected value. The
   job then sends the values to the services that issued them.
-- A value that is about to expire is printed as `expiring`, and does not fail the job.
+- `--fail-on expiring` makes the job red 14 days before a stored expiry. `--expiring-within 30d` makes that
+  earlier. A value without a stored expiry is not covered.
 - Run this on a schedule or on a protected branch, not on pull requests from forks: those can change the
   commands that see the token.
 

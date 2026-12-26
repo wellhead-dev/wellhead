@@ -1,7 +1,9 @@
 package cli
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
@@ -16,7 +18,78 @@ import (
 	"github.com/wellhead-dev/wellhead/internal/verify"
 )
 
-const expiryWarning = 14 * 24 * time.Hour
+const (
+	expiryWarning        = 14 * 24 * time.Hour
+	defaultExpiryWarning = "14d"
+)
+
+type failOnFlag map[string]bool
+
+func (f failOnFlag) String() string { return strings.Join(sortedKeys(f), ",") }
+
+func (f failOnFlag) Set(v string) error {
+	switch v {
+	case "expiring":
+		f["expired"] = true
+	case "expired", "unknown":
+	default:
+		return fmt.Errorf("%q is not unknown, expiring or expired", v)
+	}
+	f[v] = true
+	return nil
+}
+
+type missingDoc struct {
+	SpecVersion string          `json:"specVersion"`
+	Counts      map[string]int  `json:"counts"`
+	Items       []missingItem   `json:"items"`
+	NotChecked  []missingReason `json:"notChecked"`
+}
+
+type missingItem struct {
+	Namespace string  `json:"namespace"`
+	Name      string  `json:"name"`
+	Origin    *string `json:"origin"`
+	Path      string  `json:"path"`
+	Field     string  `json:"field"`
+	State     string  `json:"state"`
+	Detail    string  `json:"detail"`
+	Expires   *string `json:"expires"`
+}
+
+type missingReason struct {
+	Reason          string `json:"reason"`
+	ExternalSecrets int    `json:"externalSecrets"`
+}
+
+func missingJSON(rows []row, counts, skipped map[string]int, all bool) missingDoc {
+	doc := missingDoc{SpecVersion: spec.Version, Counts: map[string]int{}, Items: []missingItem{}, NotChecked: []missingReason{}}
+	for _, state := range []string{"missing", "rejected", "unknown", "expired", "expiring", "ok"} {
+		doc.Counts[state] = counts[state]
+	}
+	for _, r := range rows {
+		if r.state == "ok" && !all {
+			continue
+		}
+		ns, name, ok := strings.Cut(r.ref, "/")
+		if !ok {
+			ns, name = "", r.ref
+		}
+		item := missingItem{Namespace: ns, Name: name, Path: r.path, Field: r.field, State: r.state, Detail: r.detail}
+		if r.origin != "-" {
+			item.Origin = &r.origin
+		}
+		if !r.expires.IsZero() {
+			at := r.expires.UTC().Format(time.RFC3339)
+			item.Expires = &at
+		}
+		doc.Items = append(doc.Items, item)
+	}
+	for _, reason := range sortedKeys(skipped) {
+		doc.NotChecked = append(doc.NotChecked, missingReason{Reason: reason, ExternalSecrets: skipped[reason]})
+	}
+	return doc
+}
 
 type row struct {
 	ref, origin, path, field, state, detail string
@@ -37,8 +110,19 @@ func missing(ctx context.Context, args []string, d Deps, secrets *redact.Set) (i
 	fs.Var(mounts, "mount", "with PATH: STORE=MOUNT, the KV v2 mount of a store the manifests do not include (repeatable)")
 	var excludes multi
 	fs.Var(&excludes, "exclude", "with PATH: leave out paths matching this glob (repeatable)")
+	failOn := failOnFlag{}
+	fs.Var(failOn, "fail-on", "also exit 1 on this state: unknown, expiring (which includes expired) or expired (repeatable)")
+	within := fs.String("expiring-within", defaultExpiryWarning, "how long before its expiry a value is expiring, such as 36h, 30d or 8w")
+	output := fs.String("o", "table", "output format: table or json")
 	if err := fs.Parse(args); err != nil {
 		return 2, nil
+	}
+	if *output != "table" && *output != "json" {
+		return 2, fmt.Errorf("-o %q is not table or json", *output)
+	}
+	warning, err := spec.ParseLifetime(*within)
+	if err != nil {
+		return 2, fmt.Errorf("--expiring-within %q is not a number of hours, days or weeks, such as 30d", *within)
 	}
 	offline := fs.NArg() > 0
 	if offline && (co.Kubeconfig != "" || co.Context != "") {
@@ -94,21 +178,22 @@ func missing(ctx context.Context, args []string, d Deps, secrets *redact.Set) (i
 			return 2, err
 		}
 		for i := range r {
-			r[i] = withExpiry(r[i], d.Now(), offline)
+			r[i] = withExpiry(r[i], d.Now(), warning, offline)
 			if offline {
 				r[i].detail = onceApplied(r[i])
 			}
 		}
 		rows = append(rows, r...)
 	}
-	for reason, n := range skipped {
-		_, _ = fmt.Fprintf(d.Stderr, "skipped %d ExternalSecrets: %s\n", n, reason)
+	for _, reason := range sortedKeys(skipped) {
+		_, _ = fmt.Fprintf(d.Stderr, "skipped %d ExternalSecrets: %s\n", skipped[reason], reason)
 	}
 	counts := map[string]int{}
 	noRead := map[string]bool{}
 	badExpiry := map[string]bool{}
 	unverified := 0
-	tw := tabwriter.NewWriter(d.Stdout, 0, 4, 2, ' ', 0)
+	var table bytes.Buffer
+	tw := tabwriter.NewWriter(&table, 0, 4, 2, ' ', 0)
 	_, _ = fmt.Fprintln(tw, "EXTERNALSECRET\tORIGIN\tPATH\tFIELD\tSTATE\tDETAIL")
 	for _, r := range rows {
 		counts[r.state]++
@@ -127,6 +212,16 @@ func missing(ctx context.Context, args []string, d Deps, secrets *redact.Set) (i
 		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", r.ref, r.origin, r.path, r.field, r.state, r.detail)
 	}
 	_ = tw.Flush()
+	if *output == "json" {
+		enc := json.NewEncoder(d.Stdout)
+		enc.SetIndent("", "  ")
+		enc.SetEscapeHTML(false)
+		if err := enc.Encode(missingJSON(rows, counts, skipped, *all)); err != nil {
+			return 2, err
+		}
+	} else {
+		_, _ = d.Stdout.Write(table.Bytes())
+	}
 	if len(noRead) > 0 {
 		_, _ = fmt.Fprintf(d.Stderr, "%d paths reported from metadata: the token cannot read their data\n", len(noRead))
 	}
@@ -155,6 +250,11 @@ func missing(ctx context.Context, args []string, d Deps, secrets *redact.Set) (i
 	if counts["missing"]+counts["rejected"] > 0 {
 		return 1, nil
 	}
+	for state := range failOn {
+		if counts[state] > 0 {
+			return 1, nil
+		}
+	}
 	return 0, nil
 }
 
@@ -171,8 +271,8 @@ func hint(s spec.Spec, ref string) string {
 	}
 }
 
-func withExpiry(r row, now time.Time, offline bool) row {
-	if r.state != "ok" || r.expires.IsZero() || r.expires.Sub(now) >= expiryWarning {
+func withExpiry(r row, now time.Time, warning time.Duration, offline bool) row {
+	if r.state != "ok" || r.expires.IsZero() || r.expires.Sub(now) >= warning {
 		return r
 	}
 	date := r.expires.UTC().Format(time.DateOnly)

@@ -33,7 +33,43 @@ The token needs `read` on the data paths. If it may only read metadata, add `--w
 still found, and fields that wellhead did not write itself show as `unknown`.
 
 `missing` also shows a value as `expiring` when the `expires` stored next to it is less than 14 days away,
-and as `expired` after that. This is a warning and does not change the exit status.
+and as `expired` after that. This is a warning and does not change the exit status, unless you ask for it:
+
+```sh
+wellhead missing --fail-on expiring --expiring-within 30d
+```
+
+| `--fail-on` | Also exits 1 when |
+| --- | --- |
+| `expiring` | a value is `expiring` or `expired` |
+| `expired` | a value is `expired` |
+| `unknown` | wellhead could not tell whether a field is there, as with a token that may only read metadata |
+
+`-o json` prints the same rows for another tool. A value is never in it:
+
+```json
+{
+  "specVersion": "v1alpha1",
+  "counts": {"expired": 0, "expiring": 1, "missing": 0, "ok": 3, "rejected": 0, "unknown": 0},
+  "items": [
+    {
+      "namespace": "shop",
+      "name": "registry",
+      "origin": "provided",
+      "path": "secret/shop/registry",
+      "field": "password",
+      "state": "expiring",
+      "detail": "expires 2027-01-08; wellhead seed --rotate shop/registry",
+      "expires": "2027-01-08T00:00:00Z"
+    }
+  ],
+  "notChecked": []
+}
+```
+
+`items` leaves out what is `ok` unless you add `--all`; `counts` always has everything. `notChecked` says how
+many ExternalSecrets were skipped, and why. The reasoning is in
+[ADR-0014](adrs/0014-missing-can-fail-on-an-expiry-and-print-json.md).
 
 ## `wellhead seed`
 

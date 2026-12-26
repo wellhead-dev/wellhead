@@ -140,7 +140,7 @@ and for a format. [Annotations](docs/annotations.md) lists every key.
 | Someone has to enter a value | [`seed`](docs/commands.md#wellhead-seed) | Asks for it, tests it, writes it to the vault | Needed |
 | In CI | [`lint`](docs/commands.md#wellhead-lint) | Fails when an ExternalSecret does not say where its value comes from | Checked |
 | In the cluster | [Admission policy](docs/commands.md#admission-policy) | Warns about the same rules, or denies when you turn that on | Checked |
-| For other tools | [`inventory`](docs/commands.md#wellhead-inventory) | Lists the vault paths your manifests read, as a table or JSON | Not needed |
+| For other tools | [`inventory`](docs/commands.md#wellhead-inventory) | Lists the vault paths your manifests read, as a table, JSON or a Markdown page | Not needed |
 
 ## What it can see and change
 

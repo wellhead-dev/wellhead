@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/wellhead-dev/wellhead/internal/kube"
 	"github.com/wellhead-dev/wellhead/internal/manifest"
@@ -23,6 +24,10 @@ type inventoryItem struct {
 	Line      int             `json:"line"`
 	Origin    *string         `json:"origin"`
 	Purpose   *string         `json:"purpose"`
+	How       *string         `json:"how"`
+	Docs      *string         `json:"docs"`
+	Lifetime  *string         `json:"lifetime"`
+	Expires   *string         `json:"expires"`
 	Store     inventoryStore  `json:"store"`
 	Paths     []inventoryPath `json:"paths"`
 	Unlisted  []string        `json:"unlisted"`
@@ -34,6 +39,7 @@ type inventoryStore struct {
 	Found     bool    `json:"found"`
 	Vault     *bool   `json:"vault"`
 	KVVersion *string `json:"kvVersion"`
+	server    string
 }
 
 type inventoryPath struct {
@@ -49,12 +55,12 @@ func inventory(args []string, d Deps) (int, error) {
 	fs.Var(&origins, "origin", "list only ExternalSecrets with this wellhead.dev/origin (repeatable)")
 	fs.Var(&storeNames, "store", "list only ExternalSecrets on this store name (repeatable)")
 	fs.Var(&excludes, "exclude", "leave out paths matching this glob (repeatable)")
-	output := fs.String("o", "table", "output format: table or json")
+	output := fs.String("o", "table", "output format: table, json or markdown")
 	if err := fs.Parse(args); err != nil {
 		return 2, nil
 	}
-	if *output != "table" && *output != "json" {
-		return 2, fmt.Errorf("-o %q is not table or json", *output)
+	if !set([]string{"table", "json", "markdown"})[*output] {
+		return 2, fmt.Errorf("-o %q is not table, json or markdown", *output)
 	}
 	paths := fs.Args()
 	if len(paths) == 0 {
@@ -82,9 +88,15 @@ func inventory(args []string, d Deps) (int, error) {
 		if len(keepStore) > 0 && !keepStore[ref.Name] {
 			continue
 		}
-		s, _ := spec.Parse(spec.Annotations(doc.Object))
+		ann := spec.Annotations(doc.Object)
+		s, badAnnotation := spec.Parse(ann)
 		if len(keepOrigin) > 0 && !keepOrigin[string(s.Origin)] {
 			continue
+		}
+		if badAnnotation != nil {
+			for _, line := range strings.Split(badAnnotation.Error(), "\n") {
+				_, _ = fmt.Fprintf(d.Stderr, "%s:%d: %s: left out: %s\n", doc.Path, doc.Line, doc.Ref(), line)
+			}
 		}
 		item := inventoryItem{
 			Namespace: namespace(doc.Object),
@@ -94,16 +106,19 @@ func inventory(args []string, d Deps) (int, error) {
 			Store:     inventoryStore{Kind: ref.Kind, Name: ref.Name},
 			Paths:     []inventoryPath{},
 			Unlisted:  spec.Unlisted(doc.Object),
+			Origin:    optional(string(s.Origin)),
+			Purpose:   optional(s.Purpose),
+			How:       optional(s.How),
+			Docs:      optional(s.Docs),
 		}
 		if item.Unlisted == nil {
 			item.Unlisted = []string{}
 		}
-		if s.Origin != "" {
-			o := string(s.Origin)
-			item.Origin = &o
+		if s.Lifetime != 0 {
+			item.Lifetime = optional(ann[spec.Prefix+"lifetime"])
 		}
-		if s.Purpose != "" {
-			item.Purpose = &s.Purpose
+		if !s.Expires.IsZero() {
+			item.Expires = optional(s.Expires.Format(time.DateOnly))
 		}
 		var mount *string
 		vsVersion := ""
@@ -112,7 +127,7 @@ func inventory(args []string, d Deps) (int, error) {
 			vs, isVault := kube.Vault(store)
 			item.Store.Vault = &isVault
 			if isVault {
-				item.Store.KVVersion = &vs.Version
+				item.Store.KVVersion, item.Store.server = &vs.Version, vs.Server
 				mount, vsVersion = &vs.Mount, vs.Version
 			}
 		}
@@ -133,13 +148,16 @@ func inventory(args []string, d Deps) (int, error) {
 		}
 		out.Items = append(out.Items, item)
 	}
-	if *output == "json" {
+	switch *output {
+	case "json":
 		enc := json.NewEncoder(d.Stdout)
 		enc.SetIndent("", "  ")
 		if err := enc.Encode(out); err != nil {
 			return 2, err
 		}
-	} else {
+	case "markdown":
+		printKeys(d.Stdout, out)
+	default:
 		printInventory(d, out)
 	}
 	_, _ = fmt.Fprintf(d.Stderr, "%d ExternalSecrets listed", len(out.Items))
@@ -184,6 +202,13 @@ func printInventory(d Deps, doc inventoryDoc) {
 		}
 	}
 	_ = tw.Flush()
+}
+
+func optional(v string) *string {
+	if v == "" {
+		return nil
+	}
+	return &v
 }
 
 func storeKey(kind, ns, name string) string {

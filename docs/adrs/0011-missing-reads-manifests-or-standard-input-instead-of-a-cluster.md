@@ -80,3 +80,5 @@ file, an empty input and the refused flag combinations.
 
 - 2026-12-24: accepted. Reopen it when people keep leaving out `-`, or when one store name stands for
   different mounts in one run.
+- 2026-12-26: [ADR-0016](0016-seed-reads-manifests-and-fills-everything-that-is-missing.md): `seed` can read
+  manifests too, with `-f`. The hint of `missing` still names the run after the deploy.

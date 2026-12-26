@@ -18,7 +18,7 @@ grep " ${archive}\$" checksums.txt | sha256 -c - && tar -xzf "$archive" wellhead
 ```
 
 Start an [OpenBao](https://openbao.org/) development server (a 75 MB download). It listens on your own
-machine only and keeps everything in memory. Put one username in it:
+machine only and keeps everything in memory. Put a username in it:
 
 ```sh
 bao="openbao_2.7.4_${os}_${arch}.tar.gz"
@@ -31,7 +31,7 @@ for _ in 1 2 3 4 5 6 7 8 9 10; do ./bao status >/dev/null 2>&1 && break; sleep 1
 ./bao kv put secret/shop/database username=shop
 ```
 
-Write two ordinary ExternalSecrets and ask what is missing:
+Write some ordinary ExternalSecrets and ask what is missing:
 
 ```sh
 cat > shop.yaml <<'EOF'
@@ -113,7 +113,7 @@ shop/registry   provided  secret/shop/registry  password  missing  once applied:
 ```
 
 `wellhead seed` uses the same annotations to ask a person for the username and password, and tries them on
-the registry before it writes them. `wellhead lint` reports an ExternalSecret without them, such as the two
+the registry before it writes them. `wellhead lint` reports an ExternalSecret without them, such as those
 in `shop.yaml`.
 
 Stop the throwaway vault when you are done:

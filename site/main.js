@@ -278,7 +278,11 @@ line.addEventListener('submit', (event) => {
   event.preventDefault();
   if (!typing && (question || !busy)) enter(command.value);
 });
-command.addEventListener('focus', () => { start().catch(() => {}); }, { once: true });
+for (const near of ['pointerenter', 'focusin']) {
+  frame.addEventListener(near, () => {
+    if (!line.hidden) start().catch(() => {});
+  }, { once: true });
+}
 command.addEventListener('keydown', (event) => {
   if (event.ctrlKey && event.key === 'c' && command.selectionStart === command.selectionEnd) {
     event.preventDefault();

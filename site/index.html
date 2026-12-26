@@ -75,29 +75,96 @@ shop/registry   -       secret/shop/registry  *         missing  no wellhead.dev
   </div>
 </section>
 
-<section class="wrap late" aria-labelledby="late-title">
-  <h2 id="late-title">The operator tells you after the install</h2>
-  <p class="intro">External Secrets Operator reports a missing value once the chart is installed, and the status of an ExternalSecret stops at the first entry that fails. You fix that entry, wait for the sync, and only then see the next.</p>
-  <div class="orders">
-    <div>
-      <h3>Install first</h3>
+<section class="wrap demo" aria-labelledby="demo-title">
+  <h2 id="demo-title">The install succeeds.<br>The secrets are not there.</h2>
+  <p class="intro">Below is a shop whose database password and registry login never reached the vault. Follow it without wellhead, and then with the wellhead skill for coding agents.</p>
+  <div class="stage">
+    <nav class="steps" aria-label="Steps of the demonstration" hidden>
+      <h3>Without wellhead</h3>
       <ul>
-        <li>Install the chart.</li>
-        <li>An ExternalSecret is not Ready. Its status names the first entry that failed.</li>
-        <li>Find the value, add it, wait for the sync.</li>
-        <li>The status names the next entry.</li>
+        <li><button type="button" data-scene="install" aria-current="step">Install the chart</button></li>
+        <li><button type="button" data-scene="why">Look for the reason</button></li>
       </ul>
-    </div>
-    <div class="first">
-      <h3>Check first</h3>
+      <h3>With the wellhead skill</h3>
       <ul>
-        <li>Pipe the rendered chart to wellhead.</li>
-        <li>Read the list of missing fields.</li>
-        <li>Add the values.</li>
-        <li>Install the chart.</li>
+        <li><button type="button" data-scene="ask">Ask your coding agent</button></li>
+        <li><button type="button" data-scene="source">Say where a value comes from</button></li>
+        <li><button type="button" data-scene="enter">Enter the values</button></li>
+        <li><button type="button" data-scene="check">Look again</button></li>
       </ul>
+    </nav>
+    <div class="terminal">
+      <div class="scene" id="scene-install">
+        <h3>Install the chart</h3>
+        <p>Helm calls the release deployed. The app cannot start, because its secrets were never made.</p>
+        <pre tabindex="0" role="region" aria-label="Install the chart"><code><b>$ helm install shop ./shop -n shop</b>
+NAME: shop
+LAST DEPLOYED: Sat Dec 26 12:55:06 2026
+NAMESPACE: shop
+<em>STATUS: deployed</em>
+REVISION: 1
+DESCRIPTION: Install complete
+TEST SUITE: None
+
+<b>$ kubectl get externalsecret -n shop</b>
+NAME       STORETYPE            STORE   REFRESH INTERVAL   STATUS              READY   LAST SYNC
+database   ClusterSecretStore   vault   1h0m0s             <em>SecretSyncedError</em>   False
+registry   ClusterSecretStore   vault   1h0m0s             <em>SecretSyncedError</em>   False</code></pre>
+      </div>
+      <div class="scene" id="scene-why">
+        <h3>Look for the reason</h3>
+        <p>The status does not say which value is missing. You go through the operator log and the vault to find out.</p>
+        <pre tabindex="0" role="region" aria-label="Look for the reason"><code><b>$ kubectl get externalsecret database -n shop -o jsonpath=&#x27;{.status.conditions[0].message}{&quot;\n&quot;}&#x27;</b>
+<em>could not get secret data from provider</em></code></pre>
+      </div>
+      <div class="scene" id="scene-ask">
+        <h3>Ask your coding agent</h3>
+        <p>The agent runs <code>wellhead missing</code>. Now you know what to get: the database password, and the login for the registry.</p>
+        <pre tabindex="0" role="region" aria-label="Ask your coding agent"><code><b>&gt; Use wellhead to find the secrets my chart is missing.</b>
+
+<b>$ helm template shop ./shop --namespace shop | wellhead missing --namespace shop --mount vault=secret -</b>
+EXTERNALSECRET  ORIGIN  PATH                  FIELD     STATE    DETAIL
+shop/database   -       secret/shop/database  password  missing  no wellhead.dev/origin annotation
+shop/registry   -       secret/shop/registry  *         missing  no wellhead.dev/origin annotation</code></pre>
+      </div>
+      <div class="scene" id="scene-source">
+        <h3>Say where a value comes from</h3>
+        <p>The agent asks you once and writes the answer on the ExternalSecret. Upgrade the chart, and the next person can read it there too.</p>
+        <pre tabindex="0" role="region" aria-label="Say where a value comes from"><code>annotations:
+  wellhead.dev/origin: provided
+  wellhead.dev/purpose: Pulls the images of the shop. Without it new pods do not start.
+  wellhead.dev/how: Registry, robot accounts, create one with pull rights on the shop project.
+  wellhead.dev/fields: username password
+  wellhead.dev/plain: username
+  wellhead.dev/verify: http
+  wellhead.dev/verify.http.url: https://registry.example.com/v2/
+  wellhead.dev/verify.http.auth: basic:username:password</code></pre>
+      </div>
+      <div class="scene" id="scene-enter">
+        <h3>Enter the values</h3>
+        <p>You do this yourself, in your own terminal and outside the chat with the agent. wellhead tries the login on the registry before it writes it. You enter the database password the same way.</p>
+        <pre tabindex="0" role="region" aria-label="Enter the values"><code><b>$ wellhead seed shop/registry</b>
+shop/registry (provided)
+  Pulls the images of the shop. Without it new pods do not start.
+  Registry, robot accounts, create one with pull rights on the shop project.
+username for secret/shop/registry: robot-shop
+password for secret/shop/registry (hidden):
+  http: accepted: GET https://registry.example.com/v2/ answered HTTP 200
+  wrote password, username to secret/shop/registry (version 1)
+  shop/registry is Ready</code></pre>
+      </div>
+      <div class="scene" id="scene-check">
+        <h3>Look again</h3>
+        <p>The operator has made the secrets, and the app can start.</p>
+        <pre tabindex="0" role="region" aria-label="Look again"><code><b>$ kubectl get externalsecret -n shop</b>
+NAME       STORETYPE            STORE   REFRESH INTERVAL   STATUS         READY   LAST SYNC
+database   ClusterSecretStore   vault   1h0m0s             <em>SecretSynced</em>   True    6s
+registry   ClusterSecretStore   vault   1h0m0s             <em>SecretSynced</em>   True    3s</code></pre>
+      </div>
+      <button type="button" class="next" hidden>Next: <span></span></button>
     </div>
   </div>
+  <p class="source">The output is from wellhead 0.4.1 and External Secrets Operator 3.0.0, with a stand-in for the registry. We ran the skill’s commands by hand, so your agent will word things differently.</p>
 </section>
 
 <section class="cobalt" aria-labelledby="seed-title">
@@ -171,7 +238,12 @@ api_key for secret/shop/mail (hidden):
     <h2 id="install-title">Run it on your own chart</h2>
     <ol>
       <li>
-        <h3>Install with Go</h3>
+        <h3>Let your coding agent do it</h3>
+        <pre tabindex="0" role="region" aria-label="Install the skill"><code>npx skills add wellhead-dev/wellhead</code></pre>
+        <p>Then ask: “Use wellhead to find the secrets my chart is missing.” The <a href="https://github.com/wellhead-dev/wellhead/blob/development/skills/wellhead/SKILL.md">skill</a> installs wellhead, finds what is missing and tells you which command to run for the values. It tells the agent never to ask for a value.</p>
+      </li>
+      <li>
+        <h3>Or install it yourself with Go</h3>
         <pre tabindex="0" role="region" aria-label="Install command"><code>go install github.com/wellhead-dev/wellhead/cmd/wellhead@latest</code></pre>
         <p>Without Go, <a href="https://github.com/wellhead-dev/wellhead/releases/latest">download the release</a> for Linux or macOS. Its checksums are signed.</p>
       </li>

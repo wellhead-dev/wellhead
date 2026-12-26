@@ -16,8 +16,9 @@ for (const box of document.querySelectorAll('.copy')) {
 const missing = 'helm template shop ./shop | wellhead missing --mount vault=secret -';
 const render = 'helm template shop ./shop > shop.yaml';
 const seed = 'wellhead seed -f shop.yaml --mount vault=secret --missing';
-const words = [missing, render, seed, 'helm install shop ./shop', 'kubectl get pods', 'kubectl get externalsecret', 'wellhead missing', 'wellhead inventory shop.yaml', 'wellhead lint ./shop', 'wellhead help', 'cat shop/templates/secrets.yaml', 'ls', 'help', 'clear', 'reset'];
-const marks = /(SecretSyncedError|CreateContainerConfigError|(?<!\d )\brejected\b|\bmissing\b(?= {2})|\bFalse\b|\bcancelled\b)|(\baccepted\b|\bSecretSynced\b|\bRunning\b|\bdeployed\b|\bwrote\b|\bTrue\b)/g;
+const overview = 'wellhead missing --all --mount vault=secret platform';
+const words = [missing, render, seed, overview, 'helm install shop ./shop', 'kubectl get pods', 'kubectl get externalsecret', 'wellhead missing', 'wellhead inventory platform', 'wellhead lint ./shop', 'wellhead help', 'cat shop/templates/secrets.yaml', 'ls', 'help', 'clear', 'reset'];
+const marks = /(SecretSyncedError|CreateContainerConfigError|(?<!\d )\brejected\b|\bmissing\b(?= {2})|\bexpiring\b(?= {2})|\bFalse\b|\bcancelled\b)|(\baccepted\b|\bSecretSynced\b|\bRunning\b|\bdeployed\b|\bwrote\b|\bTrue\b)|•+/g;
 
 const screen = document.getElementById('screen');
 const log = document.getElementById('log');
@@ -27,6 +28,7 @@ const ask = document.getElementById('ask');
 const next = document.getElementById('next');
 const pod = document.getElementById('pod');
 const caret = document.getElementById('caret');
+const dots = document.getElementById('dots');
 const frame = document.getElementById('terminal');
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -49,7 +51,7 @@ function print(text, kind) {
   let from = 0;
   for (const match of kind ? [] : text.matchAll(marks)) {
     const mark = document.createElement('span');
-    mark.className = match[1] ? 'no' : 'yes';
+    mark.className = match[1] ? 'no' : match[2] ? 'yes' : 'dot';
     mark.textContent = match[0];
     target.append(text.slice(from, match.index), mark);
     from = match.index + match[0].length;
@@ -93,10 +95,10 @@ function suggestions() {
     const fill = ['Fill in what is missing', state.rendered ? [seed] : [render, seed]];
     return state.installed
       ? [fill, ['Ask Kubernetes why', ['kubectl get externalsecret']], ['Ask wellhead why', [missing]]]
-      : [fill, ['Install without checking', ['helm install shop ./shop', 'kubectl get pods']]];
+      : [fill, ['Install without checking', ['helm install shop ./shop', 'kubectl get pods']], ['See every secret', [overview]]];
   }
   if (!state.installed) return [['Install the chart', ['helm install shop ./shop', 'kubectl get pods']], ['Check again', [missing]]];
-  if (state.pod === 'Running') return [['Look at the pod', ['kubectl get pods']], ['Start over', ['reset']]];
+  if (state.pod === 'Running') return [['Look at the pod', ['kubectl get pods']], ['See every secret', [overview]], ['Start over', ['reset']]];
   return [['Look at the pod', ['kubectl get pods']]];
 }
 
@@ -127,7 +129,9 @@ function prompt() {
 }
 
 function place() {
-  const at = question?.hidden ? 0 : command.selectionStart ?? command.value.length;
+  dots.textContent = question?.hidden ? '•'.repeat(command.value.length) : '';
+  dots.style.left = `-${command.scrollLeft}px`;
+  const at = command.selectionStart ?? command.value.length;
   caret.style.left = `calc(${at}ch - ${command.scrollLeft}px)`;
 }
 
@@ -136,7 +140,7 @@ const pause = (time) => new Promise((resolve) => { setTimeout(resolve, time); })
 async function advance() {
   if (queue.length === 0 || typing || (busy && !question)) return;
   const text = queue.shift();
-  if (!question?.hidden && !still.matches) {
+  if (!still.matches) {
     typing = true;
     const step = Math.max(1, Math.round(text.length / 28));
     for (let end = step; typing && end < text.length + step; end += step) {
@@ -234,7 +238,7 @@ async function enter(text) {
   if (question) {
     const { label, hidden, settle } = question;
     question = null;
-    print(`${label}${hidden ? '' : text}\n`);
+    print(`${label}${hidden ? '•'.repeat(text.length) : text}\n`);
     prompt();
     settle(text);
     return;

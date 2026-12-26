@@ -15,8 +15,9 @@ import (
 )
 
 const (
-	missing = "helm template shop ./shop | wellhead missing --mount vault=secret -"
-	seed    = "wellhead seed -f shop.yaml --mount vault=secret --missing"
+	missing  = "helm template shop ./shop | wellhead missing --mount vault=secret -"
+	seed     = "wellhead seed -f shop.yaml --mount vault=secret --missing"
+	overview = "wellhead missing --all --mount vault=secret platform"
 )
 
 type answers struct {
@@ -25,12 +26,15 @@ type answers struct {
 }
 
 func (a *answers) next(label string) (string, error) {
-	a.out.WriteString(label + "\n")
 	if len(a.list) == 0 {
 		return "", errors.New("no more answers")
 	}
 	v := a.list[0]
 	a.list = a.list[1:]
+	if strings.HasSuffix(label, "(hidden):") {
+		label += " " + strings.Repeat("•", len(v))
+	}
+	a.out.WriteString(label + "\n")
 	return v, nil
 }
 
@@ -96,6 +100,19 @@ func TestTheStoryOnThePage(t *testing.T) {
 	}
 }
 
+func TestThePlatformOverview(t *testing.T) {
+	v := visit(t)
+	v.types(overview, 0, "expiring", "expires 2027-01-01", "rolled", "minted")
+	v.types("wellhead lint platform", 0)
+	v.types("wellhead inventory -o markdown platform", 0, "a controller does this after the first value")
+	v.types("wellhead seed --rotate -f platform/secrets.yaml --mount vault=secret platform/registry", 1, "never overwrites")
+	v.answers.list = []string{"a-new-payments-key"}
+	v.types("wellhead seed --rotate -f platform/secrets.yaml --mount vault=secret platform/payments", 0, "wrote api_key")
+	if out := v.types(overview, 0); strings.Contains(out, "expiring") {
+		t.Errorf("a renewed key still shows as expiring:\n%s", out)
+	}
+}
+
 func TestShell(t *testing.T) {
 	v := visit(t)
 	v.types("", 0)
@@ -142,6 +159,8 @@ func TestThePageOpensWithRealOutput(t *testing.T) {
 		want[id] = strings.TrimSpace(b.String())
 	}
 	run("first-run", 1, missing)
+	run("overview", 0, overview)
+	want["overview"], _, _ = strings.Cut(want["overview"], "\n4 fields")
 	run("with", 1, missing)
 	v.types("helm template shop ./shop > shop.yaml", 0)
 	v.answers.list = []string{"not-the-key"}

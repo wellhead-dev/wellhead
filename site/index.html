@@ -42,7 +42,7 @@
 <div class="field"><div class="wrap first">
   <div class="hero">
     <h1>Stop deploying charts with missing secrets</h1>
-    <p>wellhead checks your Helm chart against your vault before you install. It names the values that are not there, shows where to get them, tests them and puts them in the vault.</p>
+    <p>wellhead checks your Helm chart against your vault before you install. It names the values that are not there, shows where to get them, tests them and puts them in the vault. It also lists every secret you have, with who renews it.</p>
     <div class="act"><a class="solid" href="#install">Install wellhead</a><a class="quiet" href="https://github.com/wellhead-dev/wellhead">View on GitHub</a></div>
     <p class="fits">For External Secrets Operator with HashiCorp Vault or OpenBao. Open source.</p>
   </div>
@@ -72,7 +72,7 @@ shop/database   provided  secret/shop/database  password  <span class="no">missi
 shop/mail       provided  secret/shop/mail      api_key   <span class="no">missing</span>  wellhead seed -f FILE --mount vault=secret shop/mail
 3 fields: 2 missing, 0 rejected, 0 unknown, 1 ok
 2 ExternalSecrets in the manifests, 0 not checked</code></pre></div>
-    <form class="line" id="line" hidden><label for="command" id="ask">$</label><span class="entry"><input id="command" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" aria-describedby="real"><span class="caret" id="caret" aria-hidden="true"></span></span></form>
+    <form class="line" id="line" hidden><label for="command" id="ask">$</label><span class="entry"><input id="command" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" aria-describedby="real"><span class="dots" id="dots" aria-hidden="true"></span><span class="caret" id="caret" aria-hidden="true"></span></span></form>
   </div>
   <div class="try"><span>Try</span><div class="next" id="next" role="group" aria-label="Suggested commands" hidden></div></div>
   <div class="corner" aria-hidden="true"></div>
@@ -107,6 +107,22 @@ shop/mail       provided  secret/shop/mail      api_key   <span class="no">missi
   </div>
 </section>
 
+<section class="wrap part" aria-labelledby="list-title">
+  <div class="gain"><div><h2 id="list-title">All your secrets in one list, with who renews them</h2>
+  <p>See which secrets your cluster uses, which ones rotate by themselves and which one is about to expire. The list comes from the ExternalSecrets in your own repository, checked against your vault.</p></div>
+  <div class="box"><p class="name">Terminal</p><pre tabindex="0" role="region" aria-label="wellhead lists every secret with its origin and state"><code id="overview"><b>$ wellhead missing --all --mount vault=secret platform</b>
+EXTERNALSECRET     ORIGIN    PATH                      FIELD     STATE     DETAIL
+platform/payments  provided  secret/platform/payments  api_key   <span class="no">expiring</span>  expires 2027-01-01
+platform/registry  rolled    secret/platform/registry  password  ok        version 1
+platform/sessions  preserve  secret/platform/sessions  key       ok        version 1
+platform/storage   minted    secret/platform/storage   token     ok        version 1</code></pre></div></div>
+  <div class="why">
+    <div><h3>Rotation that runs by itself</h3><p>Mark a secret <code>rolled</code>. You enter the first value, and the controller in your cluster that rotates it takes over from there. wellhead leaves that value alone.</p></div>
+    <div><h3>A warning for the rest</h3><p>For a key that a person renews, wellhead stores the expiry date and shows it as <code>expiring</code> before that day comes. <code>wellhead seed --rotate</code> asks for the new key and tests it before it replaces the old one.</p></div>
+    <div><h3>A page your team can read</h3><p><code>wellhead inventory -o markdown</code> writes down what each secret is for, where a new one comes from and how to renew it. Keep it in Git next to your manifests.</p></div>
+  </div>
+</section>
+
 <section class="wrap part gain" aria-labelledby="key-title">
   <div>
     <h2 id="key-title">A key that does not work stays out of the vault</h2>
@@ -117,7 +133,7 @@ shop/mail       provided  secret/shop/mail      api_key   <span class="no">missi
 shop/mail (provided)
   Sends order confirmations.
   Mail provider, API keys, create one for the shop.
-api_key for secret/shop/mail (hidden):
+api_key for secret/shop/mail (hidden): <span class="dot">•••••••••••</span>
   http: <span class="no">rejected</span>: https://api.mail.example/v1/me refuses it (HTTP 401)
 wellhead: <span class="no">rejected</span>; nothing written</code>
 
@@ -125,7 +141,7 @@ wellhead: <span class="no">rejected</span>; nothing written</code>
 shop/mail (provided)
   Sends order confirmations.
   Mail provider, API keys, create one for the shop.
-api_key for secret/shop/mail (hidden):
+api_key for secret/shop/mail (hidden): <span class="dot">•••••••••••••</span>
   http: <span class="yes">accepted</span>: GET https://api.mail.example/v1/me answered HTTP 200
   <span class="yes">wrote</span> api_key to secret/shop/mail (version 1)
   not synced: seed read the manifests, not the cluster</code></pre></div>
@@ -205,7 +221,7 @@ api_key for secret/shop/mail (hidden):
     <dl>
       <dt>Yes</dt><dd>You use External Secrets Operator with Vault or OpenBao (KV version 2), and people have to bring some of the values.</dd>
       <dt>Not yet</dt><dd>Your secrets are in AWS, Google Cloud or Azure. <code>lint</code>, <code>inventory</code> and the <a href="https://github.com/wellhead-dev/wellhead/blob/development/docs/commands.md#admission-policy">admission policy</a> work with any store. <code>missing</code> and <code>seed</code> do not.</dd>
-      <dt>No</dt><dd>You want secrets rotated for you. wellhead warns before a stored expiry date, and a person brings the new value.</dd>
+      <dt>No</dt><dd>You want one tool that also does the rotating. wellhead works next to the controller that rotates your secrets, and warns you about the ones a person renews.</dd>
     </dl>
   </div>
 </section>

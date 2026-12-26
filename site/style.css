@@ -127,6 +127,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .entry:focus-within .caret { border: 0; background: var(--ink); mix-blend-mode: difference; animation: blink 1.1s steps(1) infinite; }
 @keyframes blink { 55% { opacity: 0; } }
 .line.hidden input { color: transparent; }
+.dots, .dot { -webkit-text-stroke: 0.14em currentColor; }
+.dots { position: absolute; top: 0; left: 0; font-weight: 600; white-space: pre; pointer-events: none; }
 .line.waiting input, .line.waiting .caret { visibility: hidden; }
 .try { flex: none; display: flex; align-items: center; gap: 0.75rem; min-height: 3.25rem; padding: 0.4375rem 1.5rem 0.4375rem 1rem; border-top: 1px solid var(--rule); color: var(--soft); font-size: 0.8125rem; }
 .try:has(.next[hidden]) { display: none; }
@@ -144,6 +146,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .gain { display: grid; grid-template-columns: minmax(0, 26rem) minmax(0, 1fr); gap: 2rem clamp(2rem, 6vw, 6rem); align-items: center; }
 .gain > div > p { margin-top: 1.125rem; color: var(--soft); }
 .gain code { color: var(--ink); }
+.why { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem clamp(2rem, 4vw, 3.5rem); margin-top: 3.5rem; }
+.why p { margin-top: 0.5rem; color: var(--soft); }
+.why p code { color: var(--ink); }
 .box { min-width: 0; border: 1px solid var(--line); background: var(--panel); color: var(--ink); }
 .gain .box .name, .box .name { margin: 0; padding: 0.5rem 1rem; border-bottom: 1px solid var(--rule); color: var(--soft); font-size: 0.8125rem; font-weight: 500; }
 .box pre { overflow-x: auto; padding: 1rem; font-size: 0.8125rem; line-height: 1.65; scrollbar-color: #8A8E96 transparent; }
@@ -195,7 +200,7 @@ mark { background: #E6EEFF; color: #0B3FA8; box-shadow: 0 0 0 0.2em #E6EEFF; }
   .corner { display: none; }
 }
 @media (max-width: 60rem) {
-  .case, .gain, .facts, .last ol { grid-template-columns: minmax(0, 1fr); }
+  .case, .gain, .facts, .why, .last ol { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 44rem) {
   .wrap { width: calc(100% - 2rem); }

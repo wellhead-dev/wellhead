@@ -39,13 +39,15 @@ const help = `wellhead is the real program. helm, kubectl and what they talk to 
   helm install shop ./shop
   kubectl get pods
   kubectl get externalsecret
+  wellhead missing --all --mount vault=secret platform
+  wellhead inventory platform
   wellhead help
 
 Also: ls, cat, clear, reset
 `
 
-//go:embed shop
-var chart embed.FS
+//go:embed shop platform
+var files embed.FS
 
 // Session is one visitor's shell, with its own vault and cluster. Its files are in the working directory.
 type Session struct {
@@ -72,17 +74,29 @@ type State struct {
 	Values    []Value `json:"values"`
 }
 
-// New writes the example chart to the working directory and starts a session.
+// New writes the example chart and the platform manifests to the working directory and starts a session.
 func New(version string, out io.Writer, p prompt.Prompter, now func() time.Time) (*Session, error) {
 	v := &memoryVault{
-		paths: map[string]*vault.Secret{"secret/shop/database": {Data: map[string]string{"username": "shop"}, Version: 1}},
-		meta:  map[string]map[string]string{},
+		paths: map[string]*vault.Secret{
+			"secret/shop/database":     stored("username", "shop"),
+			"secret/platform/payments": stored("api_key", "stand-in"),
+			"secret/platform/sessions": stored("key", "stand-in"),
+			"secret/platform/storage":  stored("token", "stand-in"),
+			"secret/platform/registry": stored("password", "stand-in"),
+		},
+		meta: map[string]map[string]string{
+			"secret/platform/payments": {"expires": now().Add(6 * 24 * time.Hour).UTC().Format(time.RFC3339)},
+		},
 	}
 	s := &Session{
 		version: version, out: out, prompt: p, vault: v, now: now,
 		cluster: &memoryCluster{vault: v, synced: map[string]time.Time{}},
 	}
-	return s, os.CopyFS(".", chart)
+	return s, os.CopyFS(".", files)
+}
+
+func stored(field, value string) *vault.Secret {
+	return &vault.Secret{Data: map[string]string{field: value}, Version: 1}
 }
 
 // State reports what the vault and the cluster hold now.
@@ -223,12 +237,12 @@ func (s *Session) wellhead(ctx context.Context, args []string, in io.Reader, out
 }
 
 func render() (string, error) {
-	files, err := filepath.Glob("shop/templates/*.yaml")
+	names, err := filepath.Glob("shop/templates/*.yaml")
 	if err != nil {
 		return "", err
 	}
 	var b strings.Builder
-	for _, name := range files {
+	for _, name := range names {
 		data, err := os.ReadFile(name) //nolint:gosec // the session's own files
 		if err != nil {
 			return "", err

@@ -142,10 +142,10 @@ func TestWriteIsCheckAndSet(t *testing.T) {
 	srv := httptest.NewServer(store.handler(t))
 	defer srv.Close()
 	c := client(srv, "root")
-	if _, err := c.Write(context.Background(), "kv", "apps/demo", map[string]string{"username": "robot", "password": "p"}, 1); err == nil {
+	if _, err := c.Write(context.Background(), "kv", "apps/demo", map[string]any{"username": "robot", "password": "p"}, 1); err == nil {
 		t.Fatal("a stale version must be refused")
 	}
-	v, err := c.Write(context.Background(), "kv", "apps/demo", map[string]string{"username": "robot", "password": "p"}, 2)
+	v, err := c.Write(context.Background(), "kv", "apps/demo", map[string]any{"username": "robot", "password": "p"}, 2)
 	if err != nil || v != 3 {
 		t.Fatalf("got %d, %v", v, err)
 	}
@@ -195,7 +195,7 @@ func TestReadNotLiveCarriesTheVersionToCheckAndSetAgainst(t *testing.T) {
 	if !errors.As(err, &nl) || nl.Version != 3 {
 		t.Fatalf("deleted version: got %v", err)
 	}
-	if _, err := c.Write(context.Background(), "kv", "apps/demo", map[string]string{"token": "y"}, nl.Version); err != nil {
+	if _, err := c.Write(context.Background(), "kv", "apps/demo", map[string]any{"token": "y"}, nl.Version); err != nil {
 		t.Fatalf("writing over the deleted version with its number: %v", err)
 	}
 }
@@ -218,7 +218,7 @@ func TestWriteAlwaysSendsCheckAndSet(t *testing.T) {
 	store := &kv{}
 	srv := httptest.NewServer(store.handler(t))
 	defer srv.Close()
-	if _, err := client(srv, "root").Write(context.Background(), "kv", "apps/demo", map[string]string{"a": "1"}, 0); err != nil {
+	if _, err := client(srv, "root").Write(context.Background(), "kv", "apps/demo", map[string]any{"a": "1"}, 0); err != nil {
 		t.Fatal(err)
 	}
 	opts, _ := store.bodies[0]["options"].(map[string]any)

@@ -282,8 +282,8 @@ func (p *pathPlan) fromMetadata(ctx context.Context, vc Vault, s spec.Spec, ref 
 func (p *pathPlan) write(ctx context.Context, vc Vault, values map[string]string) (int, []string, error) {
 	switch {
 	case p.existing != nil:
-		data := map[string]string{}
-		for k, v := range p.existing.Data {
+		data := anyValues(p.existing.Data)
+		for k, v := range p.existing.Typed {
 			data[k] = v
 		}
 		for k, v := range values {
@@ -305,7 +305,7 @@ func (p *pathPlan) write(ctx context.Context, vc Vault, values map[string]string
 		}
 		return ver, sortedKeys(known), err
 	}
-	ver, err := vc.Write(ctx, p.mount, p.key, values, p.version)
+	ver, err := vc.Write(ctx, p.mount, p.key, anyValues(values), p.version)
 	if p.writeOnly && errors.Is(err, vault.ErrPermissionDenied) {
 		need := "create"
 		if p.metaExists {
@@ -483,7 +483,15 @@ func sync(ctx context.Context, d Deps, cluster Cluster, ns, name string, timeout
 	return 0, nil
 }
 
-func sortedKeys(m map[string]string) []string {
+func anyValues(m map[string]string) map[string]any {
+	out := make(map[string]any, len(m))
+	for k, v := range m {
+		out[k] = v
+	}
+	return out
+}
+
+func sortedKeys[V any](m map[string]V) []string {
 	out := make([]string, 0, len(m))
 	for k := range m {
 		out = append(out, k)

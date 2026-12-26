@@ -148,10 +148,10 @@ run "missing finds nothing after the seed" "$reader" 0 missing --verify --namesp
 says ' 0 missing, 0 rejected, 0 unknown, 2 ok'
 run "seed asks nothing when the vault holds every field" "$reader" 0 seed --no-sync read/one </dev/null
 holds read/one 1 '{"user":"user-a","token":"token-a"}'
-bao POST secret/data/openbao-test/read/one '{"data":{"user":"user-a","other":"other-a"}}' >/dev/null
+bao POST secret/data/openbao-test/read/one '{"data":{"user":"user-a","other":"other-a","port":5432,"options":{"tls":true}}}' >/dev/null
 run "seed adds the missing field and keeps the others" "$reader" 0 seed --no-sync read/one <<<token-b
-holds read/one 3 '{"user":"user-a","other":"other-a","token":"token-b"}'
-record read/one 'other token user' 3
+holds read/one 3 '{"user":"user-a","other":"other-a","token":"token-b","port":5432,"options":{"tls":true}}'
+record read/one 'options other port token user' 3
 bao DELETE secret/data/openbao-test/read/one >/dev/null
 run "missing reports a deleted version" "$reader" 1 missing --namespace read </dev/null
 says '^read/one .* token +missing'

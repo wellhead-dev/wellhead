@@ -2,6 +2,8 @@
 
 - [README](../README.md): what wellhead is, how to install it and one example of each step.
 - [Try it](try-it.md): the whole tour against a throwaway vault, without a cluster.
+- [Agent skill](../skills/wellhead/SKILL.md): what a coding agent does to install wellhead and find what is missing
+  ([ADR-0021](adrs/0021-an-agent-skill-does-everything-except-enter-the-values.md)).
 - [Commands](commands.md): `missing`, `seed`, `lint`, `inventory` and the admission policy.
 - [Annotations](annotations.md): the table of every `wellhead.dev/` annotation.
 - [Spec v1alpha1](adrs/0001-an-externalsecret-declares-where-its-value-comes-from.md): every annotation,
@@ -31,5 +33,6 @@
 | `internal/verify` | The verifiers |
 | `internal/cli` | The `lint`, `inventory`, `missing` and `seed` commands |
 | `deploy/charts/wellhead` | The Helm chart; `files/rules.yaml` is the one rule source |
+| `skills/wellhead` | The agent skill; people install it with `npx skills add wellhead-dev/wellhead` |
 | `testdata/policy` | Pass and fail fixtures shared by lint tests, the Kyverno CLI and the kind matrix |
 | `testdata/inventory` | Manifests and the golden JSON and Markdown of the `inventory` test |

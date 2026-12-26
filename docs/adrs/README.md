@@ -32,3 +32,4 @@ Evidence stays out of the record: research goes in `docs/research/YYYY-MM-DD-<to
 | [0017](0017-inventory-says-how-to-renew-a-value-and-prints-a-list-people-can-read.md) | wellhead inventory says how to renew a value and prints a list people can read | accepted |
 | [0018](0018-a-vault-path-without-an-externalsecret-is-declared-in-one-that-is-not-applied.md) | A vault path without an ExternalSecret is declared in one that is not applied | accepted |
 | [0020](0020-the-website-is-served-by-a-cloudflare-worker.md) | The website is served by a Cloudflare Worker | accepted |
+| [0021](0021-an-agent-skill-does-everything-except-enter-the-values.md) | An agent skill does everything except enter the values | accepted |

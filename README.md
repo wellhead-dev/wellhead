@@ -90,6 +90,19 @@ KV mount it reads.
 No vault at hand? [This tour](docs/try-it.md) downloads wellhead, starts a throwaway vault on your own machine
 and finds what is missing in the picture above. It needs no cluster.
 
+### Or let your coding agent do it
+
+This repository has an [agent skill](skills/wellhead/SKILL.md) for Claude Code, Codex, Cursor and other agents
+that read skills. In the repository with your chart:
+
+```sh
+npx skills add wellhead-dev/wellhead
+```
+
+Then ask: "Use wellhead to find the secrets my chart is missing." The agent installs the CLI, runs `missing`,
+writes the annotations and gives you the `wellhead seed` command. You enter the values in your own terminal. The
+skill tells the agent never to ask for a value and never to run `seed`.
+
 ## Fill the gap, and test the value first
 
 Say on the ExternalSecret where the value comes from:

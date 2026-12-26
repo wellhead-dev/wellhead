@@ -4,6 +4,7 @@
   "workers_dev": false,
   "preview_urls": false,
   "routes": [{ "pattern": "wellhead.dev", "custom_domain": true }],
+  "build": { "command": "bash scripts/build-site.sh" },
   "assets": {
     "directory": "./site",
     "html_handling": "auto-trailing-slash",

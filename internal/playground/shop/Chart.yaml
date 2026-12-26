@@ -1,0 +1,4 @@
+apiVersion: v2
+name: shop
+description: The example chart of wellhead.dev
+version: 0.1.0

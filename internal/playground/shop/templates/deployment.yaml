@@ -1,0 +1,16 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shop
+  namespace: "{{ .Release.Namespace }}"
+spec:
+  selector: { matchLabels: { app: shop } }
+  template:
+    metadata: { labels: { app: shop } }
+    spec:
+      containers:
+        - name: shop
+          image: registry.example.com/shop:1.0.0
+          envFrom:
+            - secretRef: { name: database }
+            - secretRef: { name: mail }

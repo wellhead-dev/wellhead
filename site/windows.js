@@ -16,8 +16,10 @@ function front(win) {
   order.push(...order.splice(order.indexOf(win), 1));
   const [x, y, w, h] = box(win);
   const covered = order.filter((each) => {
-    const [left, top, wide, high] = box(each);
-    return each !== win && left >= x && top >= y && left + wide <= x + w && top + high <= y + h;
+    const [left, top, width, height] = box(each);
+    const across = Math.min(left + width, x + w) - Math.max(left, x);
+    const down = Math.min(top + height, y + h) - Math.max(top, y);
+    return each !== win && across > 0 && down > 0 && across * down > (width * height) / 2;
   });
   order.push(...covered.map((each) => order.splice(order.indexOf(each), 1)[0]));
   order.forEach((each, index) => {

@@ -235,6 +235,9 @@ func (s *Session) wellhead(ctx context.Context, args []string, in io.Reader, out
 		Now: s.now, Verifiers: verifiers, SeededBy: "you", PollEvery: time.Millisecond,
 		Cluster: func(cli.ClusterOptions) (cli.Cluster, error) { return s.cluster, nil },
 		Vault:   func() (cli.Vault, error) { return s.vault, nil },
+		Setup: func() cli.Setup {
+			return cli.Setup{VaultAddr: "https://vault.example.com", VaultLogin: "vault login", LoggedIn: true, Cluster: "example"}
+		},
 	})
 }
 

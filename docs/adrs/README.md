@@ -37,3 +37,4 @@ Evidence stays out of the record: research goes in `docs/research/YYYY-MM-DD-<to
 | [0020](0020-the-website-is-served-by-a-cloudflare-worker.md) | The website is served by a Cloudflare Worker | accepted |
 | [0021](0021-an-agent-skill-does-everything-except-enter-the-values.md) | An agent skill does everything except enter the values | accepted |
 | [0022](0022-the-website-runs-wellhead-in-the-browser.md) | The website runs wellhead in the browser | accepted |
+| [0023](0023-wellhead-without-a-command-shows-the-next-step.md) | wellhead without a command shows the next step | accepted |

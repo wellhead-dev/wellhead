@@ -51,14 +51,14 @@ type inventoryPath struct {
 }
 
 func inventory(args []string, d Deps) (int, error) {
-	fs := flags("inventory", d)
+	fs := flags("inventory")
 	var origins, storeNames, excludes multi
 	fs.Var(&origins, "origin", "list only ExternalSecrets with this wellhead.dev/origin (repeatable)")
 	fs.Var(&storeNames, "store", "list only ExternalSecrets on this store name (repeatable)")
 	fs.Var(&excludes, "exclude", "leave out paths matching this glob (repeatable)")
 	output := fs.String("o", "table", "output format: table, json or markdown")
-	if err := fs.Parse(args); err != nil {
-		return 2, nil
+	if code, done := parse(fs, args, d); done {
+		return code, nil
 	}
 	if !set([]string{"table", "json", "markdown"})[*output] {
 		return 2, fmt.Errorf("-o %q is not table, json or markdown", *output)

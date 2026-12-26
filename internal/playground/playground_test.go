@@ -119,6 +119,7 @@ func TestShell(t *testing.T) {
 	v.types("ls", 0, "shop/")
 	v.types("ls shop/templates", 0, "secrets.yaml")
 	v.types("cat shop/Chart.yaml", 0, "name: shop")
+	v.types("wellhead", 0, "https://vault.example.com", "wellhead missing")
 	v.types("wellhead version", 0, "test")
 	v.types("wellhead lint ./shop", 0)
 	v.types("wellhead missing", 0)

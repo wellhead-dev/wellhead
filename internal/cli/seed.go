@@ -52,7 +52,7 @@ type seeder struct {
 }
 
 func seed(ctx context.Context, args []string, d Deps, secrets *redact.Set) (int, error) {
-	fs := flags("seed", d)
+	fs := flags("seed")
 	var o seedOptions
 	fs.BoolVar(&o.rotate, "rotate", false, "ask for every field again, not only the missing ones (refused for preserve and rolled)")
 	var named, from, excludes multi
@@ -69,8 +69,8 @@ func seed(ctx context.Context, args []string, d Deps, secrets *redact.Set) (int,
 	var co ClusterOptions
 	fs.StringVar(&co.Kubeconfig, "kubeconfig", "", "kubeconfig file")
 	fs.StringVar(&co.Context, "context", "", "kubeconfig context")
-	if err := fs.Parse(args); err != nil {
-		return 2, nil
+	if code, done := parse(fs, args, d); done {
+		return code, nil
 	}
 	o.named = named
 	switch {

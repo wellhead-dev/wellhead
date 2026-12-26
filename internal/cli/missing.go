@@ -98,7 +98,7 @@ type row struct {
 }
 
 func missing(ctx context.Context, args []string, d Deps, secrets *redact.Set) (int, error) {
-	fs := flags("missing", d)
+	fs := flags("missing")
 	ns := fs.String("namespace", "", "only this namespace")
 	runVerify := fs.Bool("verify", false, "also run each ExternalSecret's checks on the values that exist and report rejected ones")
 	all := fs.Bool("all", false, "list fields that are ok too")
@@ -118,8 +118,8 @@ func missing(ctx context.Context, args []string, d Deps, secrets *redact.Set) (i
 	fs.Var(&only.workload, "for", "only the ExternalSecrets that write a Secret this workload uses: KIND/NAME, such as deploy/shop")
 	fs.Var(&only.selector, "l", "only ExternalSecrets with these labels, such as app=shop,tier!=test")
 	fs.Var(&only.stores, "store", "only ExternalSecrets on this store name (repeatable)")
-	if err := fs.Parse(args); err != nil {
-		return 2, nil
+	if code, done := parse(fs, args, d); done {
+		return code, nil
 	}
 	if *output != "table" && *output != "json" {
 		return 2, fmt.Errorf("-o %q is not table or json", *output)

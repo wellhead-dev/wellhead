@@ -82,7 +82,9 @@ external_secret write pair provided write/one 'user token' user token
 external_secret write kept preserve write/kept token token
 external_secret write outside provided write/outside token token
 external_secret write gone provided write/gone token token
-for ns in read write; do
+external_secret field all provided field/keys 'user token' user token other
+external_secret field user provided field/keys user user token other
+for ns in read write field; do
   jq -s '{items: .}' "$api/namespaces/$ns/externalsecrets/"* >"$tmp/list"
   mv "$tmp/list" "$api/namespaces/$ns/externalsecrets/index.html"
 done
@@ -205,6 +207,17 @@ run "seed --write-only over a deleted version names the capability it lacks" "$w
 says 'writing it needs update'
 run "seed --write-only over a deleted version works with update" "$reader" 0 seed --write-only --no-sync write/gone <<<token-b
 holds write/gone 2 '{"token":"token-b"}'
+
+bao POST secret/data/openbao-test/field/keys '{"data":{"user":"user-a","token":"token-a","other":"other-a","port":5432}}' >/dev/null
+run "seed --rotate --field refuses a name that is not read" "$reader" 2 seed --rotate --field tokn --no-sync field/all <<<token-b
+says 'field/all reads: other, token, user'
+holds field/keys 1 '{"user":"user-a","token":"token-a","other":"other-a","port":5432}'
+run "seed --rotate --field replaces one field and keeps the others" "$reader" 0 seed --rotate --field token --no-sync field/all <<<token-b
+holds field/keys 2 '{"user":"user-a","token":"token-b","other":"other-a","port":5432}'
+record field/keys 'other port token user' 2
+run "seed --write-only --rotate --field patches only that field" "$writer" 0 seed --write-only --rotate --field user --no-sync field/user <<<user-b
+holds field/keys 3 '{"user":"user-b","token":"token-b","other":"other-a","port":5432}'
+record field/keys 'other port token user' 3
 
 step="no output shows a value"
 grep -oE '(user|token|other)-[abc]\b|\bwrong\b' "$tmp/all" >"$tmp/out" && fail "wellhead printed a value"

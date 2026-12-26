@@ -42,6 +42,7 @@ func TestStartScreenNamesTheNextStep(t *testing.T) {
 		"cluster":        {cli.Setup{VaultAddr: addr, LoggedIn: true, Cluster: "dev"}, []string{"cluster    dev\n", "  wellhead missing\n"}},
 		"vault only":     {cli.Setup{VaultAddr: addr, LoggedIn: true}, []string{"  helm template my-chart | wellhead missing -\n"}},
 		"login in a URL": {cli.Setup{VaultAddr: "https://me:hunter2@vault.example.com/?t=hunter2", LoggedIn: true}, []string{"vault      " + addr + "\n"}},
+		"escape codes":   {cli.Setup{Cluster: "dev\x1b[2J\nprod"}, []string{"cluster    dev[2Jprod\n"}},
 		"not a URL":      {cli.Setup{VaultAddr: "hunter2", LoggedIn: true}, []string{"set, but not a URL"}},
 	} {
 		t.Run(name, func(t *testing.T) {

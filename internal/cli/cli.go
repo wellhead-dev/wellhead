@@ -65,6 +65,9 @@ type Deps struct {
 
 const usage = `wellhead makes every ExternalSecret declare where its value comes from.
 
+Example:
+  helm template my-chart | wellhead missing --mount vault=secret -
+
 Usage:
   wellhead lint [--require-purpose] [--store NAME]... [--exclude GLOB]... [PATH]...
   wellhead inventory [--origin ORIGIN]... [--store NAME]... [--exclude GLOB]...
@@ -79,6 +82,8 @@ Usage:
                 [-f PATH [--mount STORE=MOUNT]... [--exclude GLOB]...]
   wellhead help [COMMAND]
   wellhead version
+
+wellhead help COMMAND shows the examples and flags of one command.
 
 lint and inventory read manifests on disk only. missing reads the manifests at PATH, or standard input for
 -, and without either the cluster. seed reads the manifests at -f PATH, and without it the cluster. The

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"strings"
+	"unicode"
 )
 
 // Setup is what the start screen says about this machine. It never holds a token.
@@ -74,7 +76,7 @@ func start(w io.Writer, d Deps) {
 			}
 		}
 		if setup.Cluster != "" {
-			cluster = setup.Cluster
+			cluster = printable(setup.Cluster)
 		}
 		line("%s", s.bold("Your setup"))
 		line("  vault      %s", vault)
@@ -113,6 +115,15 @@ func withoutCredentials(addr string) string {
 		return "set, but not a URL"
 	}
 	return u.Scheme + "://" + u.Host
+}
+
+func printable(v string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsPrint(r) {
+			return r
+		}
+		return -1
+	}, v)
 }
 
 func closest(name string) string {

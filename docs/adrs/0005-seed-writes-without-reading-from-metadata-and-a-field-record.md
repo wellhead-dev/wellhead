@@ -140,3 +140,10 @@ Choices made against the draft this record started from, and why:
 - 2026-12-02: accepted.
 - 2026-12-24: [ADR-0008](0008-missing-warns-about-an-expiry-stored-in-the-vault.md): where `seed` left a stale
   record in place, it now removes it. Readers of the record see the same: no current record.
+- 2026-12-24: `--rotate` still asks every declared field, and `--rotate --field NAME` only the named ones, so
+  nobody has to type a value that must not change to replace the one next to it. It needs no read access:
+  the `PATCH` above already keeps what it does not name. A declared field that is absent and not named stays
+  absent, because without a current record wellhead cannot tell that it is. With read access the write
+  carries the other fields over with the type they have in the vault. An empty answer that means "keep"
+  was considered instead, and rejected: it would turn a failed paste into a silent no-op.
+  `go test ./internal/cli/ -run SeedField` covers this.

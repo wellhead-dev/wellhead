@@ -135,7 +135,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .next { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .next button { min-height: 2.25rem; padding: 0.25rem 0.75rem; border: 1px solid #44474E; background: none; color: var(--ink); font-size: 0.8125rem; font-weight: 500; }
 .next button:first-child { border-color: #F4F5F6; background: #F4F5F6; color: #111214; }
-.next button:hover { border-color: #C9CCD2; background: #C9CCD2; color: #111214; }
+.next button:disabled { opacity: 0.45; cursor: default; }
+.next button:enabled:hover { border-color: #C9CCD2; background: #C9CCD2; color: #111214; }
 
 .part { padding-block: clamp(3.5rem, 2.5rem + 3vw, 6rem); }
 .part + .part { border-top: 1px solid var(--rule); }

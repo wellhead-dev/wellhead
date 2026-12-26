@@ -159,6 +159,15 @@ func Annotations(obj map[string]any) map[string]string {
 	return out
 }
 
+// LocalConfig is the annotation that makes kustomize leave a manifest out of what it builds.
+const LocalConfig = "config.kubernetes.io/local-config"
+
+// Applied reports whether an ExternalSecret is meant for a cluster. One marked as local config only
+// declares a vault path that something other than External Secrets Operator reads.
+func Applied(obj map[string]any) bool {
+	return Annotations(obj)[LocalConfig] != "true"
+}
+
 // StoreRef is the store an ExternalSecret reads from.
 type StoreRef struct {
 	Kind string

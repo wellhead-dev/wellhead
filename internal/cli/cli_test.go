@@ -845,7 +845,7 @@ func TestInventoryJSONMatchesTheGoldenFile(t *testing.T) {
 	if got != string(want) {
 		t.Fatalf("inventory differs from %s (go test ./internal/cli -run Inventory -update rewrites it):\n%s", golden, got)
 	}
-	if !strings.Contains(h.err.String(), "6 ExternalSecrets listed, 2 paths without a mount") {
+	if !strings.Contains(h.err.String(), "7 ExternalSecrets listed, 2 paths without a mount") {
 		t.Fatalf("got %s", h.err.String())
 	}
 }
@@ -863,7 +863,7 @@ func TestInventoryFilters(t *testing.T) {
 	if err := json.Unmarshal(h.out.Bytes(), &doc); err != nil {
 		t.Fatal(err)
 	}
-	if len(doc.Items) != 2 || doc.Items[0].Name != "session-key" || doc.Items[1].Name != "payments-api" {
+	if len(doc.Items) != 3 || doc.Items[0].Name != "session-key" || doc.Items[1].Name != "payments-api" || doc.Items[2].Name != "release-bot" {
 		t.Fatalf("got %+v", doc.Items)
 	}
 	h = newHarness()

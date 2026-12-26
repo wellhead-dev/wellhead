@@ -15,14 +15,26 @@ import (
 
 	"github.com/wellhead-dev/wellhead/internal/cli"
 	"github.com/wellhead-dev/wellhead/internal/kube"
+	"github.com/wellhead-dev/wellhead/internal/manifest"
 	"github.com/wellhead-dev/wellhead/internal/vault"
 )
 
 var now = time.Date(2026, 10, 27, 12, 0, 0, 0, time.UTC)
 
 type fakeCluster struct {
-	es     map[string]map[string]any
-	synced []string
+	es        map[string]map[string]any
+	workloads map[string]map[string]any
+	synced    []string
+}
+
+func (f *fakeCluster) Namespace() string { return "apps" }
+
+func (f *fakeCluster) GetWorkload(_ context.Context, kind manifest.WorkloadKind, ns, name string) (map[string]any, error) {
+	w, ok := f.workloads[ns+"/"+kind.Resource+"/"+name]
+	if !ok {
+		return nil, kube.ErrNotFound
+	}
+	return w, nil
 }
 
 func (f *fakeCluster) ListExternalSecrets(context.Context, string) ([]map[string]any, error) {

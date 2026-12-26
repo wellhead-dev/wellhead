@@ -5,15 +5,18 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/wellhead-dev/wellhead/internal/kube"
+	"github.com/wellhead-dev/wellhead/internal/manifest"
 )
 
 func kubeconfig(t *testing.T, srv *httptest.Server, user string) string {
@@ -145,5 +148,44 @@ func TestUnknownContext(t *testing.T) {
 	defer srv.Close()
 	if _, err := kube.Load(kube.Options{Kubeconfig: kubeconfig(t, srv, "      token: x\n"), Context: "other"}); err == nil {
 		t.Fatal("want an error for an unknown context")
+	}
+}
+
+func TestGetWorkload(t *testing.T) {
+	var asked []string
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.Path)
+		if strings.HasSuffix(r.URL.Path, "/absent") {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		_, _ = w.Write([]byte(`{"metadata":{"name":"shop"}}`))
+	}))
+	defer srv.Close()
+	cfg, err := kube.Load(kube.Options{Kubeconfig: kubeconfig(t, srv, "      token: static-token\n")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := kube.New(cfg)
+	for ref, path := range map[string]string{
+		"deploy/shop":  "/apis/apps/v1/namespaces/apps/deployments/shop",
+		"cronjob/shop": "/apis/batch/v1/namespaces/apps/cronjobs/shop",
+		"pod/shop":     "/api/v1/namespaces/apps/pods/shop",
+	} {
+		kind, name, err := manifest.ParseWorkload(ref)
+		if err != nil {
+			t.Fatal(err)
+		}
+		asked = nil
+		if _, err := c.GetWorkload(context.Background(), kind, "apps", name); err != nil {
+			t.Fatal(err)
+		}
+		if len(asked) != 1 || asked[0] != path {
+			t.Fatalf("%s asked %v, want %s", ref, asked, path)
+		}
+	}
+	kind, _, _ := manifest.ParseWorkload("deploy/absent")
+	if _, err := c.GetWorkload(context.Background(), kind, "apps", "absent"); !errors.Is(err, kube.ErrNotFound) {
+		t.Fatalf("got %v", err)
 	}
 }

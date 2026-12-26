@@ -114,6 +114,10 @@ func missing(ctx context.Context, args []string, d Deps, secrets *redact.Set) (i
 	fs.Var(failOn, "fail-on", "also exit 1 on this state: unknown, expiring (which includes expired) or expired (repeatable)")
 	within := fs.String("expiring-within", defaultExpiryWarning, "how long before its expiry a value is expiring, such as 36h, 30d or 8w")
 	output := fs.String("o", "table", "output format: table or json")
+	var only filter
+	fs.Var(&only.workload, "for", "only the ExternalSecrets that write a Secret this workload uses: KIND/NAME, such as deploy/shop")
+	fs.Var(&only.selector, "l", "only ExternalSecrets with these labels, such as app=shop,tier!=test")
+	fs.Var(&only.stores, "store", "only ExternalSecrets on this store name (repeatable)")
 	if err := fs.Parse(args); err != nil {
 		return 2, nil
 	}
@@ -132,7 +136,10 @@ func missing(ctx context.Context, args []string, d Deps, secrets *redact.Set) (i
 		return 2, errors.New("--mount and --exclude need a PATH to manifests, or - for standard input")
 	}
 	var items []map[string]any
-	var from storeGetter
+	var from interface {
+		storeGetter
+		workloadGetter
+	}
 	var scanErr error
 	if offline {
 		var m *manifests
@@ -143,12 +150,19 @@ func missing(ctx context.Context, args []string, d Deps, secrets *redact.Set) (i
 		if err != nil {
 			return 2, err
 		}
+		if *ns == "" && only.workload.name != "" {
+			*ns = cluster.Namespace()
+		}
 		items, err = cluster.ListExternalSecrets(ctx, *ns)
 		if err != nil {
 			return 2, err
 		}
 		sort.Slice(items, func(i, j int) bool { return manifest.Ref(items[i]) < manifest.Ref(items[j]) })
 		from = cluster
+	}
+	items, err = only.apply(ctx, items, from, *ns, d.Stderr)
+	if err != nil {
+		return 2, errors.Join(scanErr, err)
 	}
 	vc, err := d.Vault()
 	if err != nil {

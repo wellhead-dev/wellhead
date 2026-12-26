@@ -11,6 +11,8 @@ import (
 	"net/url"
 	"strconv"
 	"time"
+
+	"github.com/wellhead-dev/wellhead/internal/manifest"
 )
 
 // ErrNotFound means the API server has no such object.
@@ -138,6 +140,17 @@ func (c *Client) GetStore(ctx context.Context, kind, ns, name string) (map[strin
 	}
 	var obj map[string]any
 	err = c.do(ctx, http.MethodGet, path, "", nil, &obj)
+	return obj, err
+}
+
+// GetWorkload returns a workload that runs pods.
+func (c *Client) GetWorkload(ctx context.Context, kind manifest.WorkloadKind, ns, name string) (map[string]any, error) {
+	root := "/apis/"
+	if kind.API == "v1" {
+		root = "/api/"
+	}
+	var obj map[string]any
+	err := c.do(ctx, http.MethodGet, root+kind.API+"/namespaces/"+url.PathEscape(ns)+"/"+kind.Resource+"/"+url.PathEscape(name), "", nil, &obj)
 	return obj, err
 }
 

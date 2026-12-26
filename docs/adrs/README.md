@@ -33,3 +33,4 @@ Evidence stays out of the record: research goes in `docs/research/YYYY-MM-DD-<to
 | [0018](0018-a-vault-path-without-an-externalsecret-is-declared-in-one-that-is-not-applied.md) | A vault path without an ExternalSecret is declared in one that is not applied | accepted |
 | [0019](0019-ci-installs-wellhead-with-an-action-that-names-its-own-release.md) | CI installs wellhead with an action that names its own release | accepted |
 | [0020](0020-the-website-is-served-by-a-cloudflare-worker.md) | The website is served by a Cloudflare Worker | accepted |
+| [0021](0021-an-agent-skill-does-everything-except-enter-the-values.md) | An agent skill does everything except enter the values | accepted |

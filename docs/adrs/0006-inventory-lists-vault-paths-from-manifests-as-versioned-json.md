@@ -102,3 +102,5 @@ Choices made against the draft this record started from: `store` carries `found`
 - 2026-12-02: accepted.
 - 2026-12-22: [ADR-0007](0007-purpose-says-what-a-value-is-for-and-lint-can-require-it.md) adds `purpose` to
   every item, a string or `null`. No existing key changes, so `specVersion` stays `v1alpha1`.
+- 2026-12-26: [ADR-0017](0017-inventory-says-how-to-renew-a-value-and-prints-a-list-people-can-read.md) adds
+  `how`, `docs`, `lifetime` and `expires` to every item and `-o markdown`.

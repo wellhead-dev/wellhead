@@ -33,4 +33,4 @@
 | `internal/cli` | The `lint`, `inventory`, `missing` and `seed` commands |
 | `deploy/charts/wellhead` | The Helm chart; `files/rules.yaml` is the one rule source |
 | `testdata/policy` | Pass and fail fixtures shared by lint tests, the Kyverno CLI and the kind matrix |
-| `testdata/inventory` | Manifests and the golden JSON of the `inventory` test |
+| `testdata/inventory` | Manifests and the golden JSON and Markdown of the `inventory` test |

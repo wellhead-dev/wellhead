@@ -10,6 +10,9 @@ metadata:
       Without it every checkout fails.
     wellhead.dev/how: Payment provider dashboard, developers, API keys.
     wellhead.dev/fields: api_key webhook_secret
+    wellhead.dev/docs: https://docs.example.com/payments/api-keys
+    wellhead.dev/lifetime: 90d
+    wellhead.dev/expires: "2027-03-01"
     wellhead.dev/verify: none
 spec:
   secretStoreRef: { kind: ClusterSecretStore, name: vault }

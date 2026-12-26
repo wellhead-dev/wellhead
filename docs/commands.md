@@ -5,7 +5,7 @@
 | [`wellhead missing`](#wellhead-missing) | find the fields the vault does not hold |
 | [`wellhead seed`](#wellhead-seed) | ask a person for a value, test it and write it |
 | [`wellhead lint`](#wellhead-lint) | check the annotations in CI |
-| [`wellhead inventory`](#wellhead-inventory) | list the vault paths your ExternalSecrets read |
+| [`wellhead inventory`](#wellhead-inventory) | list the vault paths your ExternalSecrets read, and how to renew each value |
 | [Admission policy](#admission-policy) | check the annotations in the cluster |
 
 `missing` and `seed` work with Vault and OpenBao, KV version 2. The others work with an ExternalSecret on any
@@ -143,12 +143,21 @@ wellhead inventory --origin provided -o json kubernetes/ | jq '.items[].paths[]'
 ```
 
 The JSON carries `specVersion`; its shape is in
-[ADR-0006](adrs/0006-inventory-lists-vault-paths-from-manifests-as-versioned-json.md). Each item also
-has the `purpose`, so the same file can say what every secret does:
+[ADR-0006](adrs/0006-inventory-lists-vault-paths-from-manifests-as-versioned-json.md). Each item also has
+`purpose`, `how`, `docs`, `lifetime` and `expires` from the annotations, or `null`.
+
+For a page people can read, use `-o markdown`. It has one entry per vault path: what the value is for, where
+to get a new one, how long it lasts and the `seed` command that replaces it
+([example](../testdata/inventory/inventory.md)):
 
 ```sh
-wellhead inventory -o json kubernetes/ | jq -r '.items[] | "\(.namespace)/\(.name): \(.purpose // "no purpose given")"'
+wellhead inventory -o markdown kubernetes/ > docs/keys.md
+wellhead inventory -o markdown kubernetes/ | diff docs/keys.md -   # in CI: fails when the page is behind
 ```
+
+`expires` is the date in the manifest. `wellhead missing` shows the date `seed` stored in the vault. The
+reasoning is in
+[ADR-0017](adrs/0017-inventory-says-how-to-renew-a-value-and-prints-a-list-people-can-read.md).
 
 ## Admission policy
 

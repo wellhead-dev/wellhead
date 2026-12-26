@@ -4,6 +4,15 @@ Made with `wellhead inventory -o markdown`. To change an entry, change the annot
 
 ## Entered by a person
 
+### `kv/ci/release-bot`
+
+- Purpose: Signs releases. CI reads it from the vault itself.
+- Fields: `app_id`, `private_key`
+- Where to get it: GitHub, organisation settings, GitHub Apps, private keys.
+- Renew: `wellhead seed --rotate -f testdata/inventory/manifests/release-bot.yaml --mount vault=kv vault-only/release-bot`
+- Store: `ClusterSecretStore/vault`
+- ExternalSecret: `vault-only/release-bot` in `testdata/inventory/manifests/release-bot.yaml`, not applied to a cluster
+
 ### `kv/payments/stripe`
 
 - Purpose: Charges customers and checks the provider's webhooks. Without it every checkout fails.

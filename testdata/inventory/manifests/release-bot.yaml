@@ -1,0 +1,18 @@
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: release-bot
+  namespace: vault-only
+  annotations:
+    config.kubernetes.io/local-config: "true"
+    wellhead.dev/origin: provided
+    wellhead.dev/purpose: Signs releases. CI reads it from the vault itself.
+    wellhead.dev/how: GitHub, organisation settings, GitHub Apps, private keys.
+    wellhead.dev/fields: app_id private_key
+    wellhead.dev/plain: app_id
+    wellhead.dev/verify: none
+spec:
+  secretStoreRef: { kind: ClusterSecretStore, name: vault }
+  target: { name: release-bot, creationPolicy: None }
+  dataFrom:
+    - extract: { key: ci/release-bot }

@@ -28,7 +28,7 @@ type Cluster interface {
 // Vault is the part of the KV v2 API wellhead uses.
 type Vault interface {
 	Read(ctx context.Context, mount, path string) (*vault.Secret, error)
-	Write(ctx context.Context, mount, path string, data map[string]string, version int) (int, error)
+	Write(ctx context.Context, mount, path string, data map[string]any, version int) (int, error)
 	Patch(ctx context.Context, mount, path string, data map[string]string, version int) (int, error)
 	Metadata(ctx context.Context, mount, path string) (*vault.Metadata, error)
 	MergeMetadata(ctx context.Context, mount, path string, custom map[string]string) error

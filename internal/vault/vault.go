@@ -46,9 +46,11 @@ type Client struct {
 	HTTP      *http.Client
 }
 
-// Secret is the current version of a KV v2 path, with the path's custom metadata.
+// Secret is the current version of a KV v2 path, with the path's custom metadata. Data holds every field as
+// text; Typed holds the fields that are not strings once more, as the vault stores them.
 type Secret struct {
 	Data    map[string]string
+	Typed   map[string]json.RawMessage
 	Version int
 	Custom  map[string]string
 }
@@ -149,7 +151,7 @@ func escape(path string) string {
 func (c *Client) Read(ctx context.Context, mount, path string) (*Secret, error) {
 	var resp struct {
 		Data struct {
-			Data     map[string]any `json:"data"`
+			Data     map[string]json.RawMessage `json:"data"`
 			Metadata struct {
 				Version   int               `json:"version"`
 				Destroyed bool              `json:"destroyed"`
@@ -169,15 +171,18 @@ func (c *Client) Read(ctx context.Context, mount, path string) (*Secret, error) 
 	if resp.Data.Data == nil || md.Destroyed || deleted(md.Deletion, time.Now()) {
 		return nil, &NotLiveError{Version: md.Version}
 	}
-	s := &Secret{Data: map[string]string{}, Version: md.Version, Custom: md.Custom}
-	for k, v := range resp.Data.Data {
-		switch t := v.(type) {
-		case string:
-			s.Data[k] = t
-		default:
-			b, _ := json.Marshal(t)
-			s.Data[k] = string(b)
+	s := &Secret{Data: map[string]string{}, Typed: map[string]json.RawMessage{}, Version: md.Version, Custom: md.Custom}
+	for k, raw := range resp.Data.Data {
+		var text string
+		if len(raw) > 0 && raw[0] == '"' {
+			if err := json.Unmarshal(raw, &text); err != nil {
+				return nil, err
+			}
+			s.Data[k] = text
+			continue
 		}
+		s.Data[k] = string(raw)
+		s.Typed[k] = raw
 	}
 	return s, nil
 }
@@ -193,7 +198,7 @@ func deleted(deletionTime string, now time.Time) bool {
 // Write stores data as the whole next version, check-and-set against version: 0 when the path has no
 // version, otherwise its current version, so a concurrent write is refused rather than lost. Over an
 // existing version it needs update on the data path, on a new path create.
-func (c *Client) Write(ctx context.Context, mount, path string, data map[string]string, version int) (int, error) {
+func (c *Client) Write(ctx context.Context, mount, path string, data map[string]any, version int) (int, error) {
 	body := map[string]any{"data": data, "options": map[string]any{"cas": version}}
 	var resp struct {
 		Data struct {

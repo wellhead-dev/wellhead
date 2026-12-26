@@ -103,7 +103,7 @@ func (f *fakeVault) current(key string) int {
 	return 0
 }
 
-func (f *fakeVault) Write(_ context.Context, mount, path string, data map[string]string, version int) (int, error) {
+func (f *fakeVault) Write(_ context.Context, mount, path string, data map[string]any, version int) (int, error) {
 	key := mount + "/" + path
 	f.cas = append(f.cas, version)
 	if f.noUpdate && (f.paths[key] != nil || f.meta[key] != nil) {
@@ -114,7 +114,11 @@ func (f *fakeVault) Write(_ context.Context, mount, path string, data map[string
 	}
 	f.writes++
 	delete(f.deleted, key)
-	f.paths[key] = &vault.Secret{Data: data, Version: f.current(key) + 1}
+	stored := map[string]string{}
+	for k, v := range data {
+		stored[k] = v.(string)
+	}
+	f.paths[key] = &vault.Secret{Data: stored, Version: f.current(key) + 1}
 	return f.paths[key].Version, nil
 }
 

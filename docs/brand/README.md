@@ -53,6 +53,7 @@ IBM Plex Sans for text (400, 600, 700) and IBM Plex Mono for code. Both are SIL 
 | `mark` | where the name is already in the text |
 | `tile` | avatars and app icons |
 | `social-preview` | the image of a shared link |
+| `overview` | the picture at the top of the README |
 | `-night` | on a dark ground |
 | `-mono` | one colour, follows `currentColor` |
 

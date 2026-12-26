@@ -1,6 +1,9 @@
 # wellhead documentation
 
-- [README](../README.md): what wellhead is, quickstart and the annotation table.
+- [README](../README.md): what wellhead is and a quick start.
+- [Try it](try-it.md): the whole tour against a throwaway vault, without a cluster.
+- [Commands](commands.md): `missing`, `seed`, `lint`, `inventory` and the admission policy.
+- [Annotations](annotations.md): the table of every `wellhead.dev/` annotation.
 - [Spec v1alpha1](adrs/0001-an-externalsecret-declares-where-its-value-comes-from.md): every annotation,
   origin and rule, and why. [ADR-0007](adrs/0007-purpose-says-what-a-value-is-for-and-lint-can-require-it.md)
   adds `wellhead.dev/purpose`.

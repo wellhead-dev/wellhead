@@ -258,6 +258,9 @@ api_key for secret/shop/mail (hidden):
       <li>
         <h3>Let your coding agent do it</h3>
         <pre tabindex="0" role="region" aria-label="Install the skill"><code>npx skills add wellhead-dev/wellhead</code></pre>
+        <p>Or with <a href="https://microsoft.github.io/apm/">APM</a>, the Agent Package Manager:</p>
+        <pre tabindex="0" role="region" aria-label="Install the skill with APM"><code>apm install wellhead-dev/wellhead/skills/wellhead</code></pre>
+        <p>APM puts the skill where your agent looks for it. In a folder without agent files yet, name the agent, as in <code>--target claude</code>.</p>
         <p>Then ask: “Use wellhead to find the secrets my chart is missing.” The <a href="https://github.com/wellhead-dev/wellhead/blob/development/skills/wellhead/SKILL.md">skill</a> installs wellhead, finds what is missing and tells you which command to run for the values. It tells the agent never to ask for a value.</p>
       </li>
       <li>

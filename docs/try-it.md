@@ -123,5 +123,5 @@ kill $!
 unset VAULT_ADDR VAULT_TOKEN
 ```
 
-Next: [run it on your own charts](../README.md#quick-start), or read what each
+Next: [run it on your own charts](../README.md#install), or read what each
 [command](commands.md) and [annotation](annotations.md) does.

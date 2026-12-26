@@ -1,6 +1,6 @@
 # wellhead documentation
 
-- [README](../README.md): what wellhead is and a quick start.
+- [README](../README.md): what wellhead is, how to install it and one example of each step.
 - [Try it](try-it.md): the whole tour against a throwaway vault, without a cluster.
 - [Commands](commands.md): `missing`, `seed`, `lint`, `inventory` and the admission policy.
 - [Annotations](annotations.md): the table of every `wellhead.dev/` annotation.

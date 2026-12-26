@@ -74,26 +74,32 @@ def text(x, y, value, fill, size=20, family=MONO, weight=400):
     )
 
 
-def overview(ink, muted, accent):
+def overview(ink, muted, accent, ground):
     rows = [
-        (100, "shop/database", "username", True),
-        (156, "", "password", False),
-        (212, "shop/registry", "every field", False),
+        (120, "shop/database", "username", True),
+        (176, "", "password", False),
+        (232, "shop/registry", "every field", False),
     ]
     parts = [
-        text(32, 40, "Your chart asks for", muted, 18, SANS),
-        text(592, 40, "Your vault holds", muted, 18, SANS),
-        path("M32 60H800V62H32Z", muted),
+        "<style>.row{animation:look .5s both}@keyframes look{from{opacity:0}}"
+        "@media(prefers-reduced-motion:reduce){.row{animation:none}}</style>",
+        f'<rect x="1" y="1" width="638" height="286" rx="15" fill="{ground}" stroke="{muted}" '
+        'stroke-opacity=".35" stroke-width="2"/>',
+        text(32, 48, "Your chart asks for", muted, 18, SANS),
+        text(424, 48, "Your vault has", muted, 18, SANS),
+        f'<path d="M32 72H608" stroke="{muted}" stroke-opacity=".35" stroke-width="2"/>',
     ]
-    for y, name, field, held in rows:
+    for i, (y, name, field, held) in enumerate(rows):
         colour = ink if held else accent
-        line = "" if held else ' stroke-dasharray="4 8"'
+        line = "" if held else ' stroke-dasharray="4 4"'
         parts += [
-            text(32, y + 7, name, ink, weight=600),
-            text(232, y + 7, field, ink),
-            f'<path d="M392 {y}H560" stroke="{colour}" stroke-width="4"{line}/>',
-            f'<g transform="translate(568 {y - 35})">{path(KEYHOLE, colour)}</g>',
-            text(640, y + 7, "in the vault" if held else "missing", colour, 20, SANS, 400 if held else 700),
+            text(32, y + 7, name, ink, weight=600) if name else "",
+            text(204, y + 7, field, ink),
+            f'<g class="row" style="animation-delay:{0.4 + 0.5 * i:g}s">',
+            f'<path d="M352 {y}H404" stroke="{colour}" stroke-width="4"{line}/>',
+            f'<g transform="translate(400 {y - 35})">{path(KEYHOLE, colour)}</g>',
+            text(456, y + 7, "yes" if held else "missing", colour, 20, SANS, 400 if held else 700),
+            "</g>",
         ]
     return "".join(parts)
 
@@ -120,8 +126,8 @@ def files():
         "lockup-horizontal-mono.svg": svg(lockup, mark_mono() + word("currentColor")),
         "lockup-stacked.svg": svg(tall, stacked(INK, COBALT)),
         "lockup-stacked-night.svg": svg(tall, stacked(PAPER, COBALT_NIGHT)),
-        "overview.svg": svg("32 8 768 240", overview(INK, GREY, COBALT), OVERVIEW_ALT),
-        "overview-night.svg": svg("32 8 768 240", overview(PAPER, GREY_NIGHT, COBALT_NIGHT), OVERVIEW_ALT),
+        "overview.svg": svg("0 0 640 288", overview(INK, GREY, COBALT, PAPER), OVERVIEW_ALT),
+        "overview-night.svg": svg("0 0 640 288", overview(PAPER, GREY_NIGHT, COBALT_NIGHT, NIGHT), OVERVIEW_ALT),
         "social-preview.svg": svg("0 0 640 320", path("M0 0H640V320H0Z", NIGHT) + preview),
     }
 

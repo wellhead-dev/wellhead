@@ -1,0 +1,19 @@
+{
+  "name": "wellhead-site-checks",
+  "version": "0.0.0",
+  "private": true,
+  "description": "What checks wellhead.dev: Playwright in three browser engines, and Lighthouse against budgets.",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=26.13"
+  },
+  "scripts": {
+    "browsers": "playwright test --config playwright.config.mjs",
+    "speed": "lhci autorun --config lighthouse.cjs"
+  },
+  "dependencies": {
+    "@lhci/cli": "0.18.0",
+    "@playwright/test": "1.66.0",
+    "wrangler": "4.177.0"
+  }
+}

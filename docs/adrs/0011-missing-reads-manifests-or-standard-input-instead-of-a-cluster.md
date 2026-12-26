@@ -82,3 +82,4 @@ file, an empty input and the refused flag combinations.
   different mounts in one run.
 - 2026-12-26: [ADR-0016](0016-seed-reads-manifests-and-fills-everything-that-is-missing.md): `seed` can read
   manifests too, with `-f`. The hint of `missing` still names the run after the deploy.
+- 2026-12-26: the hint is now that command, `wellhead seed -f PATH ...`, with the paths and mounts of the run.

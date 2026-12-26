@@ -29,6 +29,10 @@ mount. `missing` exits 2 when it knows no mount for an ExternalSecret. `--namesp
 names none. The reasoning is in
 [ADR-0011](adrs/0011-missing-reads-manifests-or-standard-input-instead-of-a-cluster.md).
 
+For a value that a person enters, `DETAIL` is the `seed` command that fills it. With manifests that command
+reads the same paths. After standard input it says `FILE`: write the manifests to a file first, because
+`seed` asks its questions there.
+
 The token needs `read` on the data paths. If it may only read metadata, add `--write-only`: absent paths are
 still found, and fields that wellhead did not write itself show as `unknown`.
 

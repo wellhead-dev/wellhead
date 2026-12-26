@@ -141,6 +141,7 @@ func missing(ctx context.Context, args []string, d Deps, secrets *redact.Set) (i
 		workloadGetter
 	}
 	var scanErr error
+	seedCommand := seedFrom(fs.Args(), excludes, mounts)
 	if offline {
 		var m *manifests
 		m, scanErr = readManifests(fs.Args(), excludes, *ns, mounts, d.Stdin)
@@ -194,7 +195,7 @@ func missing(ctx context.Context, args []string, d Deps, secrets *redact.Set) (i
 		for i := range r {
 			r[i] = withExpiry(r[i], d.Now(), warning, offline)
 			if offline {
-				r[i].detail = onceApplied(r[i])
+				r[i].detail = seedHint(r[i], seedCommand)
 			}
 		}
 		rows = append(rows, r...)

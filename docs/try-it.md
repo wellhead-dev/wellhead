@@ -105,8 +105,8 @@ EOF
 
 ```text
 EXTERNALSECRET  ORIGIN    PATH                  FIELD     STATE    DETAIL
-shop/registry   provided  secret/shop/registry  username  missing  once applied: wellhead seed shop/registry
-shop/registry   provided  secret/shop/registry  password  missing  once applied: wellhead seed shop/registry
+shop/registry   provided  secret/shop/registry  username  missing  wellhead seed -f registry.yaml --mount vault=secret shop/registry
+shop/registry   provided  secret/shop/registry  password  missing  wellhead seed -f registry.yaml --mount vault=secret shop/registry
 2 fields: 2 missing, 0 rejected, 0 unknown, 0 ok
 1 ExternalSecrets in the manifests, 0 not checked
 1 ExternalSecrets checked against spec v1alpha1, 0 violations

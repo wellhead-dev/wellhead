@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>wellhead: find missing secrets before you install a Helm chart</title>
+<title>wellhead: stop deploying charts with missing secrets</title>
 <meta name="description" content="Find the secrets your Helm chart needs and your vault does not have, before you install. For External Secrets Operator with HashiCorp Vault or OpenBao.">
 <link rel="canonical" href="https://wellhead.dev/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="wellhead">
 <meta property="og:url" content="https://wellhead.dev/">
-<meta property="og:title" content="Find missing secrets before you install a Helm chart">
+<meta property="og:title" content="Stop deploying charts with missing secrets">
 <meta property="og:description" content="wellhead lists the secrets your chart needs and your vault does not have. For External Secrets Operator with HashiCorp Vault or OpenBao.">
 <meta property="og:image" content="https://wellhead.dev/social-preview.png">
 <meta property="og:image:width" content="1280">
@@ -17,19 +17,20 @@
 <meta property="og:image:alt" content="The wellhead logo: a keyhole between braces">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="color-scheme" content="light dark">
-<meta name="theme-color" content="#F5F6F8" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0F1216" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#0F58EA">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"wellhead","url":"https://wellhead.dev/"}</script>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="preload" href="/fonts/ibm-plex-sans-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/ibm-plex-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/style.css">
+<script src="/files.js" defer></script>
 <script src="/main.js" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 
+<div class="cobalt">
 <header class="bar wrap">
   <a class="home" href="/" aria-label="wellhead, home">
     <svg viewBox="0 0 408 64" width="204" height="32" aria-hidden="true"><path class="ink" d="M24 4L24 12L20 12L20 28L16 32L20 36L20 52L24 52L24 60L8 60L8 40L4 36L4 28L8 24L8 4ZM40 4L40 12L44 12L44 28L48 32L44 36L44 52L40 52L40 60L56 60L56 40L60 36L60 28L56 24L56 4Z"/><path class="key" d="M28 34.93A8 8 0 1 1 36 34.93L40 44H24Z"/><path class="ink" d="M83.17 60 72 20H82.86L86.74 36.15L89.47 48.34H89.78L92.97 36.15L97.52 20H107.78L112.41 36.15L115.68 48.34H115.98L118.72 36.15L122.59 20H133L121.99 60H110.21L105.35 43.09L102.54 32.72H102.31L99.58 43.09L94.71 60Z M157.03 60.9Q150.95 60.9 146.54 58.33Q142.13 55.77 139.81 51.41Q137.5 47.04 137.5 40.51Q137.5 33.66 139.74 29.15Q141.97 24.65 146.27 21.88Q150.57 19.1 156.58 19.1Q163.2 19.1 167.39 22.16Q171.58 25.22 173.54 29.65Q175.5 34.07 175.5 39.95V44H149.5V44.53Q149.5 47.97 151.67 49.98Q153.84 52 158.33 52Q161.9 52 164.11 50.74Q166.32 49.49 168.28 47.83L174.09 54.23Q171.34 57.31 166.93 59.1Q162.51 60.9 157.03 60.9ZM156.8 28Q154.52 28 152.89 28.93Q151.25 29.86 150.38 31.52Q149.5 33.17 149.5 35.45V36H163.5V35.38Q163.5 33.17 162.78 31.52Q162.05 29.86 160.57 28.93Q159.09 28 156.8 28Z M200.5 60H195.92Q189.76 60 186.88 57.43Q184 54.85 184 49.77V4H196V52H200.5Z M224.5 60H219.92Q213.76 60 210.88 57.43Q208 54.85 208 49.77V4H220V52H224.5Z M232 60V4H244V26.59H244.43Q245.43 23.55 247.93 21.32Q250.43 19.1 254.86 19.1Q261.19 19.1 264.59 23.14Q268 27.18 268 34.75V60H256V35.67Q256 31.84 254.86 29.92Q253.71 28 250.79 28Q249.07 28 247.54 28.65Q246 29.3 245 30.61Q244 31.91 244 33.91V60Z M295.53 60.9Q289.45 60.9 285.04 58.33Q280.63 55.77 278.31 51.41Q276 47.04 276 40.51Q276 33.66 278.24 29.15Q280.47 24.65 284.77 21.88Q289.07 19.1 295.08 19.1Q301.7 19.1 305.89 22.16Q310.08 25.22 312.04 29.65Q314 34.07 314 39.95V44H288V44.53Q288 47.97 290.17 49.98Q292.34 52 296.83 52Q300.4 52 302.61 50.74Q304.82 49.49 306.78 47.83L312.59 54.23Q309.84 57.31 305.43 59.1Q301.01 60.9 295.53 60.9ZM295.3 28Q293.02 28 291.39 28.93Q289.75 29.86 288.88 31.52Q288 33.17 288 35.45V36H302V35.38Q302 33.17 301.28 31.52Q300.55 29.86 299.07 28.93Q297.59 28 295.3 28Z M360 60H353.32Q351.14 60 349.23 58.9Q347.32 57.8 346.19 55.65Q345.05 53.49 345.05 51.85V50.87L347.65 52.58H344.73Q343.77 56.67 340.68 58.78Q337.58 60.9 333.06 60.9Q326.77 60.9 323.38 57.48Q320 54.06 320 50.04Q320 45.81 322.21 42.62Q324.43 39.43 328.48 37.71Q332.53 36 337.74 36H344V33.72Q344 31.1 342.49 29.55Q340.98 28 337.43 28Q334.11 28 332.09 29.31Q330.07 30.62 328.7 32.28L321.61 26.77Q324.19 23.17 328.13 21.13Q332.08 19.1 338.26 19.1Q346.84 19.1 351.42 22.9Q356 26.7 356 33.24V52H360ZM344 44H338.57Q335.32 44 333.66 45.13Q332 46.26 332 48.45V49.58Q332 51.7 333.36 52.15Q334.72 52.6 337.21 52.6Q339.09 52.6 340.6 52.42Q342.11 52.25 343.06 51.37Q344 50.49 344 48.68Z M392 60V53.48H391.64Q390.85 56.67 387.99 58.78Q385.14 60.9 381.46 60.9Q376.6 60.9 373.09 58.56Q369.58 56.22 367.79 51.55Q366 46.87 366 39.96Q366 33.05 367.79 28.41Q369.58 23.77 373.09 21.44Q376.6 19.1 381.46 19.1Q385.14 19.1 387.99 21.18Q390.85 23.25 391.64 26.52H392V4H404V60ZM385 52Q387.02 52 388.61 51.3Q390.2 50.6 391.1 49.24Q392 47.88 392 46.02V33.98Q392 32.12 391.1 30.76Q390.2 29.4 388.61 28.7Q387.02 28 385 28Q381.97 28 379.98 30.29Q378 32.58 378 36.47V43.53Q378 47.34 379.98 49.67Q381.97 52 385 52Z"/></svg>
@@ -43,196 +44,166 @@
 
 <main id="main">
 <section class="hero wrap">
-  <h1>Find missing secrets before you install</h1>
+  <h1>Stop deploying charts with missing secrets</h1>
   <div class="lead">
-    <p>wellhead compares your Helm chart with your vault and lists the secrets that are not there yet. It is a command line tool for External Secrets Operator with HashiCorp Vault or OpenBao.</p>
-    <p class="actions"><a class="button" href="#install">Install wellhead</a> <a href="https://github.com/wellhead-dev/wellhead/blob/development/docs/try-it.md">Try it on your laptop</a></p>
-  </div>
-
-  <div class="chart" role="group" aria-label="The values the example chart asks for">
-    <svg class="brace wide" viewBox="4 4 20 56" aria-hidden="true"><path d="M24 4V12H20V28L16 32L20 36V52H24V60H8V40L4 36V28L8 24V4Z"/></svg>
-    <svg class="brace tall" viewBox="4 4 20 88" aria-hidden="true"><path d="M24 4V12H20V44L16 48L20 52V84H24V92H8V56L4 52V44L8 40V4Z"/></svg>
-    <button type="button" class="hole" disabled aria-pressed="true" data-value="username"><svg viewBox="22 19 20 26" aria-hidden="true"><path d="M28 34.93A8 8 0 1 1 36 34.93L40 44H24Z"/></svg><span class="name">username</span><span class="state">in the vault</span></button>
-    <button type="button" class="hole" disabled aria-pressed="false" data-value="password"><svg viewBox="22 19 20 26" aria-hidden="true"><path d="M28 34.93A8 8 0 1 1 36 34.93L40 44H24Z"/></svg><span class="name">password</span><span class="state">missing</span></button>
-    <button type="button" class="hole" disabled aria-pressed="false" data-value="registry"><svg viewBox="22 19 20 26" aria-hidden="true"><path d="M28 34.93A8 8 0 1 1 36 34.93L40 44H24Z"/></svg><span class="name">registry</span><span class="state">missing</span></button>
-    <svg class="brace right wide" viewBox="4 4 20 56" aria-hidden="true"><path d="M24 4V12H20V28L16 32L20 36V52H24V60H8V40L4 36V28L8 24V4Z"/></svg>
-    <svg class="brace right tall" viewBox="4 4 20 88" aria-hidden="true"><path d="M24 4V12H20V44L16 48L20 52V84H24V92H8V56L4 52V44L8 40V4Z"/></svg>
-  </div>
-  <p class="hint" id="hint">Select a keyhole to put that value in the vault, or take it out. The output below changes with it.</p>
-</section>
-
-<section class="night" aria-labelledby="output-title">
-  <div class="wrap output">
-    <div class="run">
-      <h2 id="output-title">See what is missing</h2>
-      <pre class="cmd" tabindex="0" role="region" aria-label="Command"><code>helm template my-chart | wellhead missing --mount vault=secret -</code></pre>
-      <pre id="output" tabindex="0" role="region" aria-label="Output of wellhead missing"><code>EXTERNALSECRET  ORIGIN  PATH                  FIELD     STATE    DETAIL
-shop/database   -       secret/shop/database  password  missing  no wellhead.dev/origin annotation
-shop/registry   -       secret/shop/registry  *         missing  no wellhead.dev/origin annotation</code></pre>
-      <p class="note">This is the list wellhead prints for the example chart. It reads your rendered manifests and your vault. You need no cluster and no changes to the chart.</p>
+    <p>wellhead checks your Helm chart against your vault before you install. It names the values that are not there, shows where to get them, tests them and puts them in the vault.</p>
+    <div class="get">
+      <div class="copy"><code>npx skills add wellhead-dev/wellhead</code><button type="button" hidden>Copy</button></div>
+      <p>For your coding agent, or <a href="#install">install the command</a>. Works with External Secrets Operator and HashiCorp Vault or OpenBao.</p>
     </div>
-    <p class="verdict" id="verdict" role="status">Values are missing, so a CI job stops here.</p>
   </div>
 </section>
+</div>
 
-<section class="wrap demo" aria-labelledby="demo-title">
-  <h2 id="demo-title">The install succeeds.<br>The secrets are not there.</h2>
-  <p class="intro">Below is a shop whose database password and registry login never reached the vault. Follow it without wellhead, and then with the wellhead skill for coding agents.</p>
-  <div class="stage">
-    <nav class="steps" aria-label="Steps of the demonstration" hidden>
-      <h3>Without wellhead</h3>
-      <ul>
-        <li><button type="button" data-scene="install" aria-current="step">Install the chart</button></li>
-        <li><button type="button" data-scene="why">Look for the reason</button></li>
+<section class="bench wrap" aria-labelledby="bench-title">
+  <h2 id="bench-title" class="unseen">Try wellhead in this terminal</h2>
+  <div class="window">
+    <div class="shell">
+      <div class="screen" id="screen" tabindex="0" role="region" aria-label="Terminal">
+      <div class="log" id="log" role="log"><pre class="table" tabindex="0"><code id="first-run"><b>$ helm template shop ./shop | wellhead missing --mount vault=secret -</b>
+EXTERNALSECRET  ORIGIN    PATH                  FIELD     STATE    DETAIL
+shop/database   provided  secret/shop/database  password  <span class="no">missing</span>  wellhead seed -f FILE --mount vault=secret shop/database
+shop/mail       provided  secret/shop/mail      api_key   <span class="no">missing</span>  wellhead seed -f FILE --mount vault=secret shop/mail
+3 fields: 2 missing, 0 rejected, 0 unknown, 1 ok
+2 ExternalSecrets in the manifests, 0 not checked</code></pre></div>
+      <form class="line" id="line" hidden>
+        <label for="command" id="ask">$</label>
+        <input id="command" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" aria-describedby="real">
+      </form>
+      </div>
+      <div class="next" id="next" role="group" aria-label="Suggested commands" hidden></div>
+    </div>
+    <aside class="side" aria-label="What the terminal works on">
+      <h3>Your vault</h3>
+      <ul id="values">
+        <li data-value="database/username" class="in"><svg viewBox="22 19 20 26" aria-hidden="true"><path d="M28 34.93A8 8 0 1 1 36 34.93L40 44H24Z"/></svg><span><b>username</b> <small>shop/database</small></span><i>in the vault</i></li>
+        <li data-value="database/password" class="out"><svg viewBox="22 19 20 26" aria-hidden="true"><path d="M28 34.93A8 8 0 1 1 36 34.93L40 44H24Z"/></svg><span><b>password</b> <small>shop/database</small></span><i>missing</i></li>
+        <li data-value="mail/api_key" class="out"><svg viewBox="22 19 20 26" aria-hidden="true"><path d="M28 34.93A8 8 0 1 1 36 34.93L40 44H24Z"/></svg><span><b>api_key</b> <small>shop/mail</small></span><i>missing</i></li>
       </ul>
-      <h3>With the wellhead skill</h3>
-      <ul>
-        <li><button type="button" data-scene="ask">Ask your coding agent</button></li>
-        <li><button type="button" data-scene="source">Say where a value comes from</button></li>
-        <li><button type="button" data-scene="enter">Enter the values</button></li>
-        <li><button type="button" data-scene="check">Upgrade the chart</button></li>
-      </ul>
-    </nav>
-    <div class="terminal">
-      <div class="scene" id="scene-install">
-        <h3>Install the chart</h3>
-        <p>Helm calls the release deployed. The app cannot start, because its secrets were never made.</p>
-        <pre tabindex="0" role="region" aria-label="Install the chart"><code><b>$ helm install shop ./shop -n shop</b>
+      <h3>Your cluster</h3>
+      <p id="pod" class="none">Nothing installed yet</p>
+    </aside>
+  </div>
+  <p class="real" id="real">This is wellhead itself, compiled to WebAssembly. It downloads when you use the terminal, about 6 MB. The vault, the cluster, helm and kubectl are stand-ins in this tab, and what you type stays here.</p>
+</section>
+
+<section class="wrap versus" aria-labelledby="versus-title">
+  <h2 id="versus-title">Kubernetes says something failed. wellhead says what to&nbsp;get.</h2>
+  <div class="pair">
+    <figure class="bad">
+      <figcaption><b>Without wellhead</b> The install reports success. The pod does not start, and the status does not name the missing key.</figcaption>
+      <pre tabindex="0" role="region" aria-label="Without wellhead"><code id="without"><b>$ helm install shop ./shop</b>
 NAME: shop
-LAST DEPLOYED: Sat Dec 26 13:29:42 2026
 NAMESPACE: shop
-<em>STATUS: deployed</em>
-REVISION: 1
-DESCRIPTION: Install complete
-TEST SUITE: None
-
-<b>$ kubectl get externalsecret -n shop</b>
+STATUS: <span class="yes">deployed</span>
+<b>$ kubectl get pods</b>
+NAME                   READY   STATUS                       RESTARTS
+shop-7d9c5b8f6-x4k2p   0/1     <span class="no">CreateContainerConfigError</span>   0
+<b>$ kubectl get externalsecret</b>
 NAME       STORETYPE            STORE   REFRESH INTERVAL   STATUS              READY   LAST SYNC
-database   ClusterSecretStore   vault   1h0m0s             <em>SecretSyncedError</em>   False
-registry   ClusterSecretStore   vault   1h0m0s             <em>SecretSyncedError</em>   False</code></pre>
-      </div>
-      <div class="scene" id="scene-why">
-        <h3>Look for the reason</h3>
-        <p>The status does not say which value is missing. You go through the operator log and the vault to find out.</p>
-        <pre tabindex="0" role="region" aria-label="Look for the reason"><code><b>$ kubectl get externalsecret database -n shop -o jsonpath=&#x27;{.status.conditions[0].message}{&quot;\n&quot;}&#x27;</b>
-<em>could not get secret data from provider</em></code></pre>
-      </div>
-      <div class="scene" id="scene-ask">
-        <h3>Ask your coding agent</h3>
-        <p>The agent runs <code>wellhead missing</code>. Now you know what to get: the database password, and the login for the registry.</p>
-        <pre tabindex="0" role="region" aria-label="Ask your coding agent"><code><b>&gt; Use wellhead to find the secrets my chart is missing.</b>
-
-<b>$ helm template shop ./shop --namespace shop | wellhead missing --namespace shop --mount vault=secret -</b>
-EXTERNALSECRET  ORIGIN  PATH                  FIELD     STATE    DETAIL
-shop/database   -       secret/shop/database  password  missing  no wellhead.dev/origin annotation
-shop/registry   -       secret/shop/registry  *         missing  no wellhead.dev/origin annotation</code></pre>
-      </div>
-      <div class="scene" id="scene-source">
-        <h3>Say where a value comes from</h3>
-        <p>The agent asks you once and writes the answer on the ExternalSecret, where the next person can read it.</p>
-        <pre tabindex="0" role="region" aria-label="Say where a value comes from"><code>annotations:
-  wellhead.dev/origin: provided
-  wellhead.dev/purpose: Pulls the images of the shop. Without it new pods do not start.
-  wellhead.dev/how: Registry, robot accounts, create one with pull rights on the shop project.
-  wellhead.dev/fields: username password
-  wellhead.dev/plain: username
-  wellhead.dev/verify: http
-  wellhead.dev/verify.http.url: https://registry.example.com/v2/
-  wellhead.dev/verify.http.auth: basic:username:password</code></pre>
-      </div>
-      <div class="scene" id="scene-enter">
-        <h3>Enter the values</h3>
-        <p>You do this yourself, in your own terminal and outside the chat with the agent. wellhead tries the login on the registry before it writes it.</p>
-        <pre tabindex="0" role="region" aria-label="Enter the values"><code><b>$ helm template shop ./shop --namespace shop &gt; shop.yaml</b>
-
-<b>$ wellhead seed -f shop.yaml --mount vault=secret --namespace shop --missing</b>
-shop/database (provided)
-  Lets the shop log in to its database.
-  Database console, users, shop, set a password.
-password for secret/shop/database (hidden):
-  format: accepted: password match the expected format
-  wrote password to secret/shop/database (version 2)
-shop/registry (provided)
-  Pulls the images of the shop. Without it new pods do not start.
-  Registry, robot accounts, create one with pull rights on the shop project.
-username for secret/shop/registry: robot-shop
-password for secret/shop/registry (hidden):
-  http: accepted: GET https://registry.example.com/v2/ answered HTTP 200
-  wrote password, username to secret/shop/registry (version 1)
-not synced: seed read the manifests, not the cluster</code></pre>
-      </div>
-      <div class="scene" id="scene-check">
-        <h3>Upgrade the chart</h3>
-        <p>The values are in the vault. The operator makes the secrets, and the app can start.</p>
-        <pre tabindex="0" role="region" aria-label="Upgrade the chart"><code><b>$ helm upgrade shop ./shop -n shop</b>
-Release &quot;shop&quot; has been upgraded. Happy Helming!
-NAME: shop
-LAST DEPLOYED: Sat Dec 26 13:29:50 2026
-NAMESPACE: shop
-<em>STATUS: deployed</em>
-REVISION: 2
-DESCRIPTION: Upgrade complete
-TEST SUITE: None
-
-<b>$ kubectl get externalsecret -n shop</b>
-NAME       STORETYPE            STORE   REFRESH INTERVAL   STATUS         READY   LAST SYNC
-database   ClusterSecretStore   vault   1h0m0s             <em>SecretSynced</em>   True    6s
-registry   ClusterSecretStore   vault   1h0m0s             <em>SecretSynced</em>   True    6s</code></pre>
-      </div>
-      <button type="button" class="next" hidden>Next: <span></span></button>
-    </div>
+database   ClusterSecretStore   vault   1h0m0s             <span class="no">SecretSyncedError</span>   <span class="no">False</span>   
+mail       ClusterSecretStore   vault   1h0m0s             <span class="no">SecretSyncedError</span>   <span class="no">False</span></code></pre>
+    </figure>
+    <figure class="good">
+      <figcaption><b>With wellhead</b> You see the vault path and the field before you install, with the command that fills them.</figcaption>
+      <pre tabindex="0" role="region" aria-label="With wellhead"><code id="with"><b>$ helm template shop ./shop | wellhead missing --mount vault=secret -</b>
+EXTERNALSECRET  ORIGIN    PATH                  FIELD     STATE    DETAIL
+shop/database   provided  secret/shop/database  password  <span class="no">missing</span>  wellhead seed -f FILE --mount vault=secret shop/database
+shop/mail       provided  secret/shop/mail      api_key   <span class="no">missing</span>  wellhead seed -f FILE --mount vault=secret shop/mail
+3 fields: 2 missing, 0 rejected, 0 unknown, 1 ok
+2 ExternalSecrets in the manifests, 0 not checked</code></pre>
+    </figure>
   </div>
-  <p class="source">The output is from wellhead 0.5.0 and External Secrets Operator 3.0.0, with a stand-in for the registry and without the lines that sum up. We ran the skill’s commands by hand, so your agent will word things differently.</p>
 </section>
 
-<section class="cobalt" aria-labelledby="seed-title">
-  <div class="wrap seed">
-    <div class="seed-text">
-      <h2 id="seed-title">Test the key before it goes in the vault</h2>
-      <p>Write on the ExternalSecret what the value is for, where to get it and how to check it. <code>wellhead seed</code> shows that to the person who has the key, and tries the key at the service before it writes it.</p>
-      <p>Here someone pastes the wrong key first. Nothing is written until the mail provider accepts one.</p>
-      <p><a href="https://github.com/wellhead-dev/wellhead/blob/development/docs/verifiers.md">Checks for GitHub, GitLab, Slack and Cloudflare tokens, and any HTTP endpoint</a></p>
-    </div>
-    <div class="seed-code">
-      <h3>On the ExternalSecret</h3>
-      <pre tabindex="0" role="region" aria-label="Annotations on the ExternalSecret"><code>wellhead.dev/origin: provided
-wellhead.dev/purpose: Sends order confirmations.
-wellhead.dev/how: Mail provider, API keys, create one for the shop.
-wellhead.dev/verify: http
-wellhead.dev/verify.http.url: https://api.mail.example/v1/me
-wellhead.dev/verify.http.auth: bearer:api_key</code></pre>
-      <h3>In the terminal</h3>
-      <pre tabindex="0" role="region" aria-label="Output of wellhead seed"><code>$ wellhead seed shop/mail
+<section class="wrap gain key" aria-labelledby="key-title">
+  <div class="say">
+    <h2 id="key-title">A key that does not work stays out of the vault</h2>
+    <p><code>wellhead seed</code> asks for the value and tries it at the service first. When the service refuses it, nothing is written, and you know while the page with the key is still open.</p>
+    <p><a href="https://github.com/wellhead-dev/wellhead/blob/development/docs/verifiers.md">Checks for GitHub, GitLab, Slack and Cloudflare tokens, and any HTTP endpoint</a></p>
+  </div>
+  <pre class="slab" tabindex="0" role="region" aria-label="wellhead seed refuses a wrong key"><code id="refused"><b>$ wellhead seed -f shop.yaml --mount vault=secret shop/mail</b>
 shop/mail (provided)
   Sends order confirmations.
   Mail provider, API keys, create one for the shop.
 api_key for secret/shop/mail (hidden):
-  <strong class="bad">http: rejected: https://api.mail.example/v1/me refuses it (HTTP 401)</strong>
-wellhead: rejected; nothing written
+  http: <span class="no">rejected</span>: https://api.mail.example/v1/me refuses it (HTTP 401)
+wellhead: <span class="no">rejected</span>; nothing written</code>
 
-$ wellhead seed shop/mail
+<code id="accepted"><b>$ wellhead seed -f shop.yaml --mount vault=secret shop/mail</b>
 shop/mail (provided)
   Sends order confirmations.
   Mail provider, API keys, create one for the shop.
 api_key for secret/shop/mail (hidden):
-  <strong>http: accepted: GET https://api.mail.example/v1/me answered HTTP 200</strong>
-  wrote api_key to secret/shop/mail (version 1)
-  shop/mail is Ready</code></pre>
+  http: <span class="yes">accepted</span>: GET https://api.mail.example/v1/me answered HTTP 200
+  <span class="yes">wrote</span> api_key to secret/shop/mail (version 1)
+  not synced: seed read the manifests, not the cluster</code></pre>
+</section>
+
+<section class="paper" aria-labelledby="where-title">
+  <div class="wrap gain where">
+    <pre class="slab" tabindex="0" role="region" aria-label="The ExternalSecret for the mail key"><code id="chart">apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: mail
+  namespace: "{{ .Release.Namespace }}"
+  annotations:
+<mark>    wellhead.dev/origin: provided</mark>
+<mark>    wellhead.dev/purpose: Sends order confirmations.</mark>
+<mark>    wellhead.dev/how: Mail provider, API keys, create one for the shop.</mark>
+<mark>    wellhead.dev/verify: http</mark>
+<mark>    wellhead.dev/verify.http.url: https://api.mail.example/v1/me</mark>
+<mark>    wellhead.dev/verify.http.auth: bearer:api_key</mark>
+spec:
+  secretStoreRef: { kind: ClusterSecretStore, name: vault }
+  data:
+    - secretKey: api_key
+      remoteRef: { key: shop/mail, property: api_key }</code></pre>
+    <div class="say">
+      <h2 id="where-title">Write down where a key comes from, once</h2>
+      <p>What the value is for, where to get it and how to test it live on the ExternalSecret, in Git. The next person who needs the key reads it there, and so does wellhead.</p>
+      <p><a href="https://github.com/wellhead-dev/wellhead/blob/development/docs/annotations.md">The annotations</a></p>
     </div>
   </div>
 </section>
 
-<section class="wrap commands" aria-labelledby="commands-title">
-  <h2 id="commands-title">Start with <code>missing</code>. Add the rest when you need it.</h2>
-  <dl>
-    <div><dt><a href="https://github.com/wellhead-dev/wellhead/blob/development/docs/commands.md#wellhead-missing">missing</a></dt><dd><strong>Before you install.</strong> Lists the fields the vault does not hold. Works on charts without annotations.</dd></div>
-    <div><dt><a href="https://github.com/wellhead-dev/wellhead/blob/development/docs/commands.md#wellhead-seed">seed</a></dt><dd><strong>When someone has to enter a value.</strong> Asks for it, tests it, writes it to the vault. Works before the install too.</dd></div>
-    <div><dt><a href="https://github.com/wellhead-dev/wellhead/blob/development/docs/commands.md#wellhead-lint">lint</a></dt><dd><strong>In CI.</strong> Fails when an ExternalSecret does not say where its value comes from.</dd></div>
-    <div><dt><a href="https://github.com/wellhead-dev/wellhead/blob/development/docs/commands.md#admission-policy">admission policy</a></dt><dd><strong>In the cluster.</strong> Warns about the same rules, or denies when you turn that on.</dd></div>
-    <div><dt><a href="https://github.com/wellhead-dev/wellhead/blob/development/docs/commands.md#wellhead-inventory">inventory</a></dt><dd><strong>For other tools.</strong> Lists the vault paths your manifests read, as a table, JSON or a Markdown page.</dd></div>
-  </dl>
-  <div class="access">
-    <h3>What it does with your secrets</h3>
+<section class="wrap gain ci" aria-labelledby="ci-title">
+  <div class="say">
+    <h2 id="ci-title">Let CI find it first</h2>
+    <p><code>wellhead missing</code> exits with an error when a value is not in the vault, so the job goes red. Add <code>--fail-on expiring</code> and it also goes red before a stored expiry date.</p>
+    <p><a href="https://github.com/wellhead-dev/wellhead/blob/development/docs/ci.md">Set it up in GitHub Actions or Forgejo</a></p>
+  </div>
+  <pre class="slab" tabindex="0" role="region" aria-label="A nightly CI job"><code>on:
+  schedule:
+    - cron: "23 5 * * *"
+jobs:
+  missing:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: wellhead-dev/wellhead@v0.5.0
+      - run: <b>wellhead missing --fail-on expiring --mount vault=secret kubernetes/</b>
+        env:
+          VAULT_ADDR: https://vault.example.com
+          VAULT_TOKEN: ${{ secrets.VAULT_TOKEN }}</code></pre>
+</section>
+
+<section class="cobalt agent" aria-labelledby="agent-title">
+  <div class="wrap">
+    <h2 id="agent-title">Your agent finds what is missing. You keep the keys.</h2>
+    <div class="agent-row">
+      <div class="copy big"><code>npx skills add wellhead-dev/wellhead</code><button type="button" hidden>Copy</button></div>
+      <div>
+        <p>Then ask: “Use wellhead to find the secrets my chart is missing.”</p>
+        <p>The <a href="https://github.com/wellhead-dev/wellhead/blob/development/skills/wellhead/SKILL.md">skill</a> installs wellhead, finds the gaps and writes the annotations with you. It tells the agent never to ask for a value: you enter those in your own terminal.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="wrap facts" aria-label="What it does with your secrets, and who it is for">
+  <div>
+    <h2>What it does with your secrets</h2>
     <ul>
       <li><code>missing</code> uses your own vault token and only reads. It prints field names, never values.</li>
       <li><code>seed</code> sends a value to your vault and to the service that checks it, and nowhere else.</li>
@@ -240,15 +211,14 @@ api_key for secret/shop/mail (hidden):
       <li>There is no telemetry.</li>
     </ul>
   </div>
-</section>
-
-<section class="wrap fit" aria-labelledby="fit-title">
-  <h2 id="fit-title">Is it for you?</h2>
-  <dl>
-    <div><dt>Yes</dt><dd>You use External Secrets Operator with Vault or OpenBao (KV version 2), and people have to bring some of the values: API keys, tokens, registry logins.</dd></div>
-    <div><dt>Not yet</dt><dd>Your secrets are in AWS, Google Cloud or Azure. <code>lint</code>, <code>inventory</code> and the admission policy work with any store. <code>missing</code> and <code>seed</code> do not.</dd></div>
-    <div><dt>No</dt><dd>You want secrets rotated for you. wellhead warns before a stored expiry date, and a person brings the new value.</dd></div>
-  </dl>
+  <div>
+    <h2>Is it for you?</h2>
+    <dl>
+      <dt>Yes</dt><dd>You use External Secrets Operator with Vault or OpenBao (KV version 2), and people have to bring some of the values.</dd>
+      <dt>Not yet</dt><dd>Your secrets are in AWS, Google Cloud or Azure. <code>lint</code>, <code>inventory</code> and the <a href="https://github.com/wellhead-dev/wellhead/blob/development/docs/commands.md#admission-policy">admission policy</a> work with any store. <code>missing</code> and <code>seed</code> do not.</dd>
+      <dt>No</dt><dd>You want secrets rotated for you. wellhead warns before a stored expiry date, and a person brings the new value.</dd>
+    </dl>
+  </div>
 </section>
 
 <section class="night" id="install" aria-labelledby="install-title">
@@ -257,28 +227,27 @@ api_key for secret/shop/mail (hidden):
     <ol>
       <li>
         <h3>Let your coding agent do it</h3>
-        <pre tabindex="0" role="region" aria-label="Install the skill"><code>npx skills add wellhead-dev/wellhead</code></pre>
+        <div class="copy"><code>npx skills add wellhead-dev/wellhead</code><button type="button" hidden>Copy</button></div>
         <p>Or with <a href="https://microsoft.github.io/apm/">APM</a>, the Agent Package Manager:</p>
-        <pre tabindex="0" role="region" aria-label="Install the skill with APM"><code>apm install wellhead-dev/wellhead/skills/wellhead</code></pre>
+        <div class="copy"><code>apm install wellhead-dev/wellhead/skills/wellhead</code><button type="button" hidden>Copy</button></div>
         <p>APM puts the skill where your agent looks for it. In a folder without agent files yet, name the agent, as in <code>--target claude</code>.</p>
-        <p>Then ask: “Use wellhead to find the secrets my chart is missing.” The <a href="https://github.com/wellhead-dev/wellhead/blob/development/skills/wellhead/SKILL.md">skill</a> installs wellhead, finds what is missing and tells you which command to run for the values. It tells the agent never to ask for a value.</p>
       </li>
       <li>
-        <h3>Or install it yourself with Go</h3>
-        <pre tabindex="0" role="region" aria-label="Install command"><code>go install github.com/wellhead-dev/wellhead/cmd/wellhead@latest</code></pre>
+        <h3>Or install the command yourself</h3>
+        <div class="copy"><code>go install github.com/wellhead-dev/wellhead/cmd/wellhead@latest</code><button type="button" hidden>Copy</button></div>
         <p>Without Go, <a href="https://github.com/wellhead-dev/wellhead/releases/latest">download the release</a> for Linux or macOS. Its checksums are signed.</p>
       </li>
       <li>
         <h3>Say where your vault is</h3>
-        <pre tabindex="0" role="region" aria-label="Vault settings"><code>export VAULT_ADDR=https://vault.example.com VAULT_TOKEN=...</code></pre>
+        <div class="copy"><code>export VAULT_ADDR=https://vault.example.com VAULT_TOKEN=...</code><button type="button" hidden>Copy</button></div>
       </li>
       <li>
         <h3>Check a chart</h3>
-        <pre tabindex="0" role="region" aria-label="Check command"><code>helm template my-chart | wellhead missing --mount vault=secret -</code></pre>
-        <p><code>vault</code> is the name of the store your ExternalSecrets refer to. <code>secret</code> is the KV mount it reads.</p>
+        <div class="copy"><code>helm template my-chart | wellhead missing --mount vault=secret -</code><button type="button" hidden>Copy</button></div>
+        <p><code>vault</code> is the name of the store your ExternalSecrets refer to. <code>secret</code> is the KV mount it reads. You need no cluster and no changes to the chart.</p>
       </li>
     </ol>
-    <p class="alpha">wellhead is alpha. The annotations are <code>v1alpha1</code> and may change before version 1. No vault at hand? <a href="https://github.com/wellhead-dev/wellhead/blob/development/docs/try-it.md">The tour</a> starts a throwaway one on your own machine.</p>
+    <p class="alpha">wellhead is alpha. The annotations are <code>v1alpha1</code> and may change before version 1. See <a href="https://github.com/wellhead-dev/wellhead/blob/development/docs/commands.md">all commands</a>, or take <a href="https://github.com/wellhead-dev/wellhead/blob/development/docs/try-it.md">the tour</a> with a throwaway vault on your own machine.</p>
   </div>
 </section>
 </main>
@@ -287,16 +256,5 @@ api_key for secret/shop/mail (hidden):
   <p>Open source, <a href="https://github.com/wellhead-dev/wellhead/blob/development/LICENSE">Apache-2.0</a>. This page sets no cookies and loads nothing from other sites.</p>
   <p><a href="https://github.com/wellhead-dev/wellhead/issues">Ask a question or report a bug</a> <a href="https://github.com/wellhead-dev/wellhead/blob/development/SECURITY.md">Report a vulnerability</a></p>
 </footer>
-
-<script type="application/json" id="runs">{
-"000": "EXTERNALSECRET  ORIGIN  PATH                  FIELD     STATE    DETAIL\nshop/database   -       secret/shop/database  username  missing  no wellhead.dev/origin annotation\nshop/database   -       secret/shop/database  password  missing  no wellhead.dev/origin annotation\nshop/registry   -       secret/shop/registry  *         missing  no wellhead.dev/origin annotation",
-"001": "EXTERNALSECRET  ORIGIN  PATH                  FIELD     STATE    DETAIL\nshop/database   -       secret/shop/database  username  missing  no wellhead.dev/origin annotation\nshop/database   -       secret/shop/database  password  missing  no wellhead.dev/origin annotation",
-"010": "EXTERNALSECRET  ORIGIN  PATH                  FIELD     STATE    DETAIL\nshop/database   -       secret/shop/database  username  missing  no wellhead.dev/origin annotation\nshop/registry   -       secret/shop/registry  *         missing  no wellhead.dev/origin annotation",
-"011": "EXTERNALSECRET  ORIGIN  PATH                  FIELD     STATE    DETAIL\nshop/database   -       secret/shop/database  username  missing  no wellhead.dev/origin annotation",
-"100": "EXTERNALSECRET  ORIGIN  PATH                  FIELD     STATE    DETAIL\nshop/database   -       secret/shop/database  password  missing  no wellhead.dev/origin annotation\nshop/registry   -       secret/shop/registry  *         missing  no wellhead.dev/origin annotation",
-"101": "EXTERNALSECRET  ORIGIN  PATH                  FIELD     STATE    DETAIL\nshop/database   -       secret/shop/database  password  missing  no wellhead.dev/origin annotation",
-"110": "EXTERNALSECRET  ORIGIN  PATH                  FIELD  STATE    DETAIL\nshop/registry   -       secret/shop/registry  *      missing  no wellhead.dev/origin annotation",
-"111": "EXTERNALSECRET  ORIGIN  PATH  FIELD  STATE  DETAIL"
-}</script>
 </body>
 </html>

@@ -44,13 +44,13 @@
 
 <main id="main">
 <section class="hero wrap">
-  <h1><span>Your chart asks for three secrets.</span> <span>Your vault has <span id="held">one</span>.</span></h1>
+  <h1>Find missing secrets before you install</h1>
   <div class="lead">
-    <p>wellhead lists the secrets your Helm chart needs and your vault does not have, before you install. It is a command line tool for External Secrets Operator with HashiCorp Vault or OpenBao.</p>
+    <p>wellhead compares your Helm chart with your vault and lists the secrets that are not there yet. It is a command line tool for External Secrets Operator with HashiCorp Vault or OpenBao.</p>
     <p class="actions"><a class="button" href="#install">Install wellhead</a> <a href="https://github.com/wellhead-dev/wellhead/blob/development/docs/try-it.md">Try it on your laptop</a></p>
   </div>
 
-  <div class="chart" role="group" aria-label="The three values the example chart asks for">
+  <div class="chart" role="group" aria-label="The values the example chart asks for">
     <svg class="brace wide" viewBox="4 4 20 56" aria-hidden="true"><path d="M24 4V12H20V28L16 32L20 36V52H24V60H8V40L4 36V28L8 24V4Z"/></svg>
     <svg class="brace tall" viewBox="4 4 20 88" aria-hidden="true"><path d="M24 4V12H20V44L16 48L20 52V84H24V92H8V56L4 52V44L8 40V4Z"/></svg>
     <button type="button" class="hole" disabled aria-pressed="true" data-value="username"><svg viewBox="22 19 20 26" aria-hidden="true"><path d="M28 34.93A8 8 0 1 1 36 34.93L40 44H24Z"/></svg><span class="name">username</span><span class="state">in the vault</span></button>
@@ -65,44 +65,38 @@
 <section class="night" aria-labelledby="output-title">
   <div class="wrap output">
     <div class="run">
-      <h2 id="output-title">One command, before the install</h2>
+      <h2 id="output-title">See what is missing</h2>
       <pre class="cmd" tabindex="0" role="region" aria-label="Command"><code>helm template my-chart | wellhead missing --mount vault=secret -</code></pre>
       <pre id="output" tabindex="0" role="region" aria-label="Output of wellhead missing"><code>EXTERNALSECRET  ORIGIN  PATH                  FIELD     STATE    DETAIL
 shop/database   -       secret/shop/database  password  missing  no wellhead.dev/origin annotation
-shop/registry   -       secret/shop/registry  *         missing  no wellhead.dev/origin annotation
-3 fields: 2 missing, 0 rejected, 0 unknown, 1 ok
-2 ExternalSecrets in the manifests, 0 not checked</code></pre>
-      <p class="note">This is what wellhead prints for the example chart. It reads your rendered manifests and your vault. You need no cluster and no changes to the chart.</p>
+shop/registry   -       secret/shop/registry  *         missing  no wellhead.dev/origin annotation</code></pre>
+      <p class="note">This is the list wellhead prints for the example chart. It reads your rendered manifests and your vault. You need no cluster and no changes to the chart.</p>
     </div>
-    <div class="exit" role="status">
-      <p class="exit-label">Exit status</p>
-      <p class="exit-code" id="code">1</p>
-      <p id="meaning">2 of 3 values are missing. A CI job stops here.</p>
-    </div>
+    <p class="verdict" id="verdict" role="status">Values are missing, so a CI job stops here.</p>
   </div>
 </section>
 
 <section class="wrap late" aria-labelledby="late-title">
-  <h2 id="late-title">The operator tells you after the install, one entry at a time</h2>
-  <p class="intro">External Secrets Operator reports a missing value once the chart is installed, and the status of an ExternalSecret stops at the first entry that fails. Two missing values in one ExternalSecret take two rounds.</p>
+  <h2 id="late-title">The operator tells you after the install</h2>
+  <p class="intro">External Secrets Operator reports a missing value once the chart is installed, and the status of an ExternalSecret stops at the first entry that fails. You fix that entry, wait for the sync, and only then see the next.</p>
   <div class="orders">
     <div>
       <h3>Install first</h3>
-      <ol>
+      <ul>
         <li>Install the chart.</li>
         <li>An ExternalSecret is not Ready. Its status names the first entry that failed.</li>
         <li>Find the value, add it, wait for the sync.</li>
         <li>The status names the next entry.</li>
-      </ol>
+      </ul>
     </div>
     <div class="first">
       <h3>Check first</h3>
-      <ol>
+      <ul>
         <li>Pipe the rendered chart to wellhead.</li>
-        <li>Read all missing fields in one list.</li>
+        <li>Read the list of missing fields.</li>
         <li>Add the values.</li>
         <li>Install the chart.</li>
-      </ol>
+      </ul>
     </div>
   </div>
 </section>
@@ -169,7 +163,7 @@ api_key for secret/shop/mail (hidden):
   <dl>
     <div><dt>Yes</dt><dd>You use External Secrets Operator with Vault or OpenBao (KV version 2), and people have to bring some of the values: API keys, tokens, registry logins.</dd></div>
     <div><dt>Not yet</dt><dd>Your secrets are in AWS, Google Cloud or Azure. <code>lint</code>, <code>inventory</code> and the admission policy work with any store. <code>missing</code> and <code>seed</code> do not.</dd></div>
-    <div><dt>No</dt><dd>You want secrets rotated for you. wellhead warns 14 days before a stored expiry date, and a person brings the new value.</dd></div>
+    <div><dt>No</dt><dd>You want secrets rotated for you. wellhead warns before a stored expiry date, and a person brings the new value.</dd></div>
   </dl>
 </section>
 
@@ -203,14 +197,14 @@ api_key for secret/shop/mail (hidden):
 </footer>
 
 <script type="application/json" id="runs">{
-"000": "EXTERNALSECRET  ORIGIN  PATH                  FIELD     STATE    DETAIL\nshop/database   -       secret/shop/database  username  missing  no wellhead.dev/origin annotation\nshop/database   -       secret/shop/database  password  missing  no wellhead.dev/origin annotation\nshop/registry   -       secret/shop/registry  *         missing  no wellhead.dev/origin annotation\n3 fields: 3 missing, 0 rejected, 0 unknown, 0 ok\n2 ExternalSecrets in the manifests, 0 not checked",
-"001": "EXTERNALSECRET  ORIGIN  PATH                  FIELD     STATE    DETAIL\nshop/database   -       secret/shop/database  username  missing  no wellhead.dev/origin annotation\nshop/database   -       secret/shop/database  password  missing  no wellhead.dev/origin annotation\n3 fields: 2 missing, 0 rejected, 0 unknown, 1 ok\n2 ExternalSecrets in the manifests, 0 not checked",
-"010": "EXTERNALSECRET  ORIGIN  PATH                  FIELD     STATE    DETAIL\nshop/database   -       secret/shop/database  username  missing  no wellhead.dev/origin annotation\nshop/registry   -       secret/shop/registry  *         missing  no wellhead.dev/origin annotation\n3 fields: 2 missing, 0 rejected, 0 unknown, 1 ok\n2 ExternalSecrets in the manifests, 0 not checked",
-"011": "EXTERNALSECRET  ORIGIN  PATH                  FIELD     STATE    DETAIL\nshop/database   -       secret/shop/database  username  missing  no wellhead.dev/origin annotation\n3 fields: 1 missing, 0 rejected, 0 unknown, 2 ok\n2 ExternalSecrets in the manifests, 0 not checked",
-"100": "EXTERNALSECRET  ORIGIN  PATH                  FIELD     STATE    DETAIL\nshop/database   -       secret/shop/database  password  missing  no wellhead.dev/origin annotation\nshop/registry   -       secret/shop/registry  *         missing  no wellhead.dev/origin annotation\n3 fields: 2 missing, 0 rejected, 0 unknown, 1 ok\n2 ExternalSecrets in the manifests, 0 not checked",
-"101": "EXTERNALSECRET  ORIGIN  PATH                  FIELD     STATE    DETAIL\nshop/database   -       secret/shop/database  password  missing  no wellhead.dev/origin annotation\n3 fields: 1 missing, 0 rejected, 0 unknown, 2 ok\n2 ExternalSecrets in the manifests, 0 not checked",
-"110": "EXTERNALSECRET  ORIGIN  PATH                  FIELD  STATE    DETAIL\nshop/registry   -       secret/shop/registry  *      missing  no wellhead.dev/origin annotation\n3 fields: 1 missing, 0 rejected, 0 unknown, 2 ok\n2 ExternalSecrets in the manifests, 0 not checked",
-"111": "EXTERNALSECRET  ORIGIN  PATH  FIELD  STATE  DETAIL\n3 fields: 0 missing, 0 rejected, 0 unknown, 3 ok\n2 ExternalSecrets in the manifests, 0 not checked"
+"000": "EXTERNALSECRET  ORIGIN  PATH                  FIELD     STATE    DETAIL\nshop/database   -       secret/shop/database  username  missing  no wellhead.dev/origin annotation\nshop/database   -       secret/shop/database  password  missing  no wellhead.dev/origin annotation\nshop/registry   -       secret/shop/registry  *         missing  no wellhead.dev/origin annotation",
+"001": "EXTERNALSECRET  ORIGIN  PATH                  FIELD     STATE    DETAIL\nshop/database   -       secret/shop/database  username  missing  no wellhead.dev/origin annotation\nshop/database   -       secret/shop/database  password  missing  no wellhead.dev/origin annotation",
+"010": "EXTERNALSECRET  ORIGIN  PATH                  FIELD     STATE    DETAIL\nshop/database   -       secret/shop/database  username  missing  no wellhead.dev/origin annotation\nshop/registry   -       secret/shop/registry  *         missing  no wellhead.dev/origin annotation",
+"011": "EXTERNALSECRET  ORIGIN  PATH                  FIELD     STATE    DETAIL\nshop/database   -       secret/shop/database  username  missing  no wellhead.dev/origin annotation",
+"100": "EXTERNALSECRET  ORIGIN  PATH                  FIELD     STATE    DETAIL\nshop/database   -       secret/shop/database  password  missing  no wellhead.dev/origin annotation\nshop/registry   -       secret/shop/registry  *         missing  no wellhead.dev/origin annotation",
+"101": "EXTERNALSECRET  ORIGIN  PATH                  FIELD     STATE    DETAIL\nshop/database   -       secret/shop/database  password  missing  no wellhead.dev/origin annotation",
+"110": "EXTERNALSECRET  ORIGIN  PATH                  FIELD  STATE    DETAIL\nshop/registry   -       secret/shop/registry  *      missing  no wellhead.dev/origin annotation",
+"111": "EXTERNALSECRET  ORIGIN  PATH  FIELD  STATE  DETAIL"
 }</script>
 </body>
 </html>

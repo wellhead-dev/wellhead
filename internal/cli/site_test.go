@@ -72,9 +72,9 @@ func TestSiteShowsWhatMissingPrints(t *testing.T) {
 			Vault:   func() (cli.Vault, error) { return h.vault, nil },
 		})
 		if want := map[bool]int{true: 0, false: 1}[state == "111"]; code != want {
-			t.Errorf("run %s: exit %d, the page says %d", state, code, want)
+			t.Errorf("run %s: exit %d, the page implies %d", state, code, want)
 		}
-		if got := strings.TrimSpace(h.out.String() + h.err.String()); got != runs[state] {
+		if got := strings.TrimSpace(h.out.String()); got != runs[state] {
 			t.Errorf("run %s: site/index.html shows\n%s\nmissing prints\n%s", state, runs[state], got)
 		}
 	}

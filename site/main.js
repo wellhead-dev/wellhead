@@ -1,21 +1,14 @@
 const runs = JSON.parse(document.getElementById('runs').textContent);
 const holes = [...document.querySelectorAll('.hole')];
-const held = document.getElementById('held');
 const output = document.querySelector('#output code');
-const code = document.getElementById('code');
-const meaning = document.getElementById('meaning');
-const words = ['none', 'one', 'two', 'three'];
+const verdict = document.getElementById('verdict');
 
 function show() {
   const values = holes.map((hole) => hole.getAttribute('aria-pressed') === 'true');
-  const count = values.filter(Boolean).length;
-  const missing = holes.length - count;
   output.textContent = runs[values.map(Number).join('')];
-  held.textContent = words[count];
-  code.textContent = missing ? '1' : '0';
-  meaning.textContent = missing
-    ? `${missing} of 3 values ${missing === 1 ? 'is' : 'are'} missing. A CI job stops here.`
-    : 'All 3 values are in the vault. The install can go ahead.';
+  verdict.textContent = values.every(Boolean)
+    ? 'Nothing is missing, so the install can go ahead.'
+    : 'Values are missing, so a CI job stops here.';
 }
 
 for (const hole of holes) {

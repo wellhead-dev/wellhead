@@ -47,7 +47,7 @@ source then also holds the site, and the workflow publishes with a short-lived t
 
 ### Confirmation
 
-- `TestSiteShowsWhatMissingPrints` in `internal/cli` runs `wellhead missing` for all eight states of the
+- `TestSiteShowsWhatMissingPrints` in `internal/cli` runs `wellhead missing` for every state of the
   example on the page and fails when the page shows something else.
 - The `Site` workflow fails when the site cannot be published.
 - Not tested: the DNS records and the custom domain in the repository settings, which are set by hand.

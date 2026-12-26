@@ -3,11 +3,17 @@ import { expect, test } from '@playwright/test';
 const terminalLimit = 6_200_000;
 
 let problems;
+let measured;
 
 test.beforeEach(async ({ page }) => {
   problems = [];
+  measured = [];
   page.on('pageerror', (error) => problems.push(error.message));
   page.on('console', (message) => message.type() === 'error' && problems.push(message.text()));
+  await page.route('https://static.cloudflareinsights.com/**', (route) => {
+    measured.push(route.request().url());
+    return route.fulfill({ contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' }, body: '' });
+  });
   await page.goto('/');
 });
 
@@ -21,6 +27,12 @@ test('the page fits the screen', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   const spare = await page.evaluate(() => document.documentElement.clientWidth - document.documentElement.scrollWidth);
   expect(spare).toBeGreaterThanOrEqual(0);
+});
+
+test('the script that measures visitors loads once', async ({ page }) => {
+  await expect.poll(() => measured.length).toBe(1);
+  await page.waitForTimeout(1000);
+  expect(measured).toHaveLength(1);
 });
 
 test('the terminal takes a broken install to a running pod', async ({ page }) => {

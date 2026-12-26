@@ -9,6 +9,7 @@
   },
   "scripts": {
     "browsers": "playwright test --config playwright.config.mjs",
+    "check": "npm run browsers; browsers=$?; npm run speed && exit $browsers",
     "speed": "lhci autorun --config lighthouse.cjs"
   },
   "dependencies": {

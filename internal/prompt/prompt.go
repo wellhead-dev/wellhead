@@ -22,8 +22,8 @@ type Prompter interface {
 	Confirm(question string) (bool, error)
 }
 
-// Terminal prompts on a terminal: Secret reads without echo. When stdin is not a terminal it reads lines
-// from it, so values can be piped in, never passed on the command line.
+// Terminal prompts on a terminal: Secret shows dots, or nothing when the terminal cannot. When stdin is not a
+// terminal it reads lines from it, so values can be piped in, never passed on the command line.
 type Terminal struct {
 	In  *os.File
 	Out io.Writer
@@ -47,8 +47,18 @@ func (t *Terminal) reader() *bufio.Reader {
 	return t.r
 }
 
-// Secret reads one value without echo.
+// Secret reads one value and shows dots in place of its characters.
 func (t *Terminal) Secret(label string) (string, error) {
+	if room, ok := dotRoom(t.Out, label+": "); ok && t.Interactive() {
+		fd := int(t.In.Fd()) //nolint:gosec // a file descriptor fits in an int
+		if before, err := term.MakeRaw(fd); err == nil {
+			_, _ = fmt.Fprintf(t.Out, "%s: ", label)
+			v, err := readMasked(t.In, t.Out, room)
+			_ = term.Restore(fd, before)
+			_, _ = fmt.Fprintln(t.Out)
+			return v, err
+		}
+	}
 	_, _ = fmt.Fprintf(t.Out, "%s (hidden): ", label)
 	if !t.Interactive() {
 		return t.readLine()

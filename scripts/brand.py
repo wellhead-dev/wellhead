@@ -10,6 +10,13 @@ import sys
 OUT = pathlib.Path(__file__).resolve().parent.parent / "docs" / "brand"
 INK, COBALT, COBALT_NIGHT = "#14171C", "#0F58EA", "#5B96FF"
 PAPER, NIGHT, WHITE = "#F5F6F8", "#0F1216", "#FFFFFF"
+GREY, GREY_NIGHT = "#5B636E", "#97A1AE"
+SANS = "'IBM Plex Sans', -apple-system, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif"
+MONO = "'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace"
+OVERVIEW_ALT = (
+    "The chart asks for three things. The vault holds the username of shop/database. "
+    "Its password and everything at shop/registry are missing."
+)
 UNIT = 4
 BRACE = [
     (6, 1), (6, 3), (5, 3), (5, 7), (4, 8), (5, 9), (5, 13), (6, 13),
@@ -60,9 +67,46 @@ def stacked(braces, keyhole):
     )
 
 
-def svg(box, content):
+def text(x, y, value, fill, size=20, family=MONO, weight=400):
     return (
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{box}" role="img" aria-label="wellhead">'
+        f'<text x="{x}" y="{y}" fill="{fill}" font-family="{family}" font-size="{size}" '
+        f'font-weight="{weight}">{value}</text>'
+    )
+
+
+def overview(ink, muted, accent, ground):
+    rows = [
+        (120, "shop/database", "username", True),
+        (176, "", "password", False),
+        (232, "shop/registry", "every field", False),
+    ]
+    parts = [
+        "<style>.row{animation:look .5s both}@keyframes look{from{opacity:0}}"
+        "@media(prefers-reduced-motion:reduce){.row{animation:none}}</style>",
+        f'<rect x="1" y="1" width="638" height="286" rx="15" fill="{ground}" stroke="{muted}" '
+        'stroke-opacity=".35" stroke-width="2"/>',
+        text(32, 48, "Your chart asks for", muted, 18, SANS),
+        text(424, 48, "Your vault has", muted, 18, SANS),
+        f'<path d="M32 72H608" stroke="{muted}" stroke-opacity=".35" stroke-width="2"/>',
+    ]
+    for i, (y, name, field, held) in enumerate(rows):
+        colour = ink if held else accent
+        line = "" if held else ' stroke-dasharray="4 4"'
+        parts += [
+            text(32, y + 7, name, ink, weight=600) if name else "",
+            text(204, y + 7, field, ink),
+            f'<g class="row" style="animation-delay:{0.4 + 0.5 * i:g}s">',
+            f'<path d="M352 {y}H404" stroke="{colour}" stroke-width="4"{line}/>',
+            f'<g transform="translate(400 {y - 35})">{path(KEYHOLE, colour)}</g>',
+            text(456, y + 7, "yes" if held else "missing", colour, 20, SANS, 400 if held else 700),
+            "</g>",
+        ]
+    return "".join(parts)
+
+
+def svg(box, content, label="wellhead"):
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{box}" role="img" aria-label="{label}">'
         f"{content}</svg>\n"
     )
 
@@ -82,6 +126,8 @@ def files():
         "lockup-horizontal-mono.svg": svg(lockup, mark_mono() + word("currentColor")),
         "lockup-stacked.svg": svg(tall, stacked(INK, COBALT)),
         "lockup-stacked-night.svg": svg(tall, stacked(PAPER, COBALT_NIGHT)),
+        "overview.svg": svg("0 0 640 288", overview(INK, GREY, COBALT, PAPER), OVERVIEW_ALT),
+        "overview-night.svg": svg("0 0 640 288", overview(PAPER, GREY_NIGHT, COBALT_NIGHT, NIGHT), OVERVIEW_ALT),
         "social-preview.svg": svg("0 0 640 320", path("M0 0H640V320H0Z", NIGHT) + preview),
     }
 

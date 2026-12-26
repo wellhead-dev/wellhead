@@ -1,0 +1,118 @@
+# Commands
+
+| Command | Use it to |
+| --- | --- |
+| [`wellhead missing`](#wellhead-missing) | find the fields the vault does not hold |
+| [`wellhead seed`](#wellhead-seed) | ask a person for a value, test it and write it |
+| [`wellhead lint`](#wellhead-lint) | check the annotations in CI |
+| [`wellhead inventory`](#wellhead-inventory) | list the vault paths your ExternalSecrets read |
+| [Admission policy](#admission-policy) | check the annotations in the cluster |
+
+`missing` and `seed` work with Vault and OpenBao, KV version 2. The others work with an ExternalSecret on any
+store.
+
+## `wellhead missing`
+
+Find what the vault does not hold, reading every path and field from the vault itself. Without arguments
+`missing` takes the ExternalSecrets from the cluster; with manifests, or `-` for standard input, it needs no
+cluster:
+
+```sh
+export VAULT_ADDR=https://vault.example.com VAULT_TOKEN=...   # or BAO_ADDR and BAO_TOKEN
+helm template my-chart | wellhead missing --mount vault=secret -
+wellhead missing            # add --verify to run each check on the values that exist
+```
+
+`--mount STORE=MOUNT` gives the KV version 2 mount of a store the manifests do not include. In
+`--mount vault=secret`, `vault` is the name of the `SecretStore` or `ClusterSecretStore` and `secret` is the
+mount. `missing` exits 2 when it knows no mount for an ExternalSecret. `--namespace` is also the namespace of every manifest that
+names none. The reasoning is in
+[ADR-0011](adrs/0011-missing-reads-manifests-or-standard-input-instead-of-a-cluster.md).
+
+The token needs `read` on the data paths. If it may only read metadata, add `--write-only`: absent paths are
+still found, and fields that wellhead did not write itself show as `unknown`.
+
+`missing` also shows a value as `expiring` when the `expires` stored next to it is less than 14 days away,
+and as `expired` after that. This is a warning and does not change the exit status.
+
+## `wellhead seed`
+
+Seed one ExternalSecret. wellhead shows `purpose` and `how`, asks each missing field without echo
+(`plain` fields are shown), runs the checks, writes with check-and-set, records `seeded-by`, `seeded-at` and
+`expires` as KV custom metadata, then forces ESO to sync and waits for Ready:
+
+```sh
+wellhead seed apps/registry
+wellhead seed apps/github-app private_key=@./app.pem   # a file, read once; values never go on argv
+```
+
+Next to those keys `seed` keeps a field record: `seeded-fields`, the top-level field names at the path
+after its write, and `seeded-version`, the KV version that write made. The record counts only while
+`seeded-version` is the path's current version.
+
+### Seed without read access
+
+A person who may put a value in the vault but not read it back can seed too, with a policy like this
+one:
+
+```hcl
+path "secret/data/payments/stripe"     { capabilities = ["create", "patch"] }
+path "secret/metadata/payments/stripe" { capabilities = ["read", "update"] }
+```
+
+On a denied read, `seed` and `missing` decide from the path's metadata and the field record, create an
+absent path, and write only the asked fields with a check-and-set `PATCH`, so fields they cannot read
+are kept. Pass `--write-only` to skip the read and the denied request it leaves in the audit log.
+
+Without read access `seed` asks only the fields a current record lacks, refuses a live path without a
+current record unless `--rotate` is given, and never writes over a `preserve` or `rolled` value it
+cannot see. `missing` reports such fields as `unknown`, which does not change its exit status. Writing
+over a deleted or destroyed version also needs `update` on the data path. The reasoning is in
+[ADR-0005](adrs/0005-seed-writes-without-reading-from-metadata-and-a-field-record.md).
+
+## `wellhead lint`
+
+Lint manifests in CI; the exit status is 1 when a rule is broken. Render Helm charts first:
+
+```sh
+wellhead lint kubernetes/
+helm template my-chart > rendered.yaml && wellhead lint rendered.yaml
+```
+
+Add `--require-purpose` to also report every `provided`, `preserve` or `rolled` ExternalSecret without a
+`wellhead.dev/purpose`. The admission policy never asks for one.
+
+## `wellhead inventory`
+
+List the vault paths the ExternalSecrets read, from the same manifests, for a tool that writes vault
+policies or tracks owners. It needs no cluster and no vault; the mount comes from a `SecretStore` or
+`ClusterSecretStore` found under the same paths, or is `null`:
+
+```sh
+wellhead inventory --origin provided -o json kubernetes/ | jq '.items[].paths[]'
+```
+
+The JSON carries `specVersion`; its shape is in
+[ADR-0006](adrs/0006-inventory-lists-vault-paths-from-manifests-as-versioned-json.md). Each item also
+has the `purpose`, so the same file can say what every secret does:
+
+```sh
+wellhead inventory -o json kubernetes/ | jq -r '.items[] | "\(.namespace)/\(.name): \(.purpose // "no purpose given")"'
+```
+
+## Admission policy
+
+Install the admission policy (Kubernetes 1.30 or newer, Helm 3.8 or newer). It warns and audits by
+default:
+
+```sh
+helm install wellhead oci://ghcr.io/wellhead-dev/charts/wellhead
+# once every ExternalSecret is annotated:
+helm upgrade wellhead oci://ghcr.io/wellhead-dev/charts/wellhead --set 'admissionPolicy.validationActions={Deny}'
+```
+
+Chart 0.2.0 and older report `wellhead.dev/purpose` as an unknown annotation (WH013), and there is no
+0.3.0 chart. `helm show chart oci://ghcr.io/wellhead-dev/charts/wellhead` shows the version you get.
+
+Set `kyverno.enabled=true` (and `admissionPolicy.enabled=false`) for a Kyverno `ValidatingPolicy`
+with background PolicyReports instead.

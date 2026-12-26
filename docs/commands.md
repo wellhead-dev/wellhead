@@ -50,6 +50,19 @@ Next to those keys `seed` keeps a field record: `seeded-fields`, the top-level f
 after its write, and `seeded-version`, the KV version that write made. The record counts only while
 `seeded-version` is the path's current version.
 
+### Replace one value
+
+`--rotate` asks every field again. To replace one value and keep the rest, name it with `--field`, which can
+be repeated:
+
+```sh
+wellhead seed --rotate --field api_key apps/payments
+```
+
+The other fields stay as they are, and the checks run on the new and the kept values together. A path has one
+`expires`, so a `lifetime` counts again from this write, also for the values that stayed. A name the
+ExternalSecret does not read is an error that lists the names it does read.
+
 ### Seed without read access
 
 A person who may put a value in the vault but not read it back can seed too, with a policy like this
@@ -67,7 +80,9 @@ are kept. Pass `--write-only` to skip the read and the denied request it leaves 
 Without read access `seed` asks only the fields a current record lacks, refuses a live path without a
 current record unless `--rotate` is given, and never writes over a `preserve` or `rolled` value it
 cannot see. `missing` reports such fields as `unknown`, which does not change its exit status. Writing
-over a deleted or destroyed version also needs `update` on the data path. The reasoning is in
+over a deleted or destroyed version also needs `update` on the data path. `--rotate --field` patches only
+the fields you name, but a check that also needs another field cannot decide then: wellhead asks whether to
+write anyway, or writes nothing when there is no terminal. The reasoning is in
 [ADR-0005](adrs/0005-seed-writes-without-reading-from-metadata-and-a-field-record.md).
 
 ## `wellhead lint`

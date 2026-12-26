@@ -6,6 +6,7 @@
       "name": "database",
       "file": "testdata/inventory/manifests/database.yaml",
       "line": 1,
+      "applied": true,
       "origin": "minted",
       "purpose": "The database login of the app; without it the app does not start.",
       "how": null,
@@ -36,6 +37,7 @@
       "name": "session-key",
       "file": "testdata/inventory/manifests/database.yaml",
       "line": 16,
+      "applied": true,
       "origin": "preserve",
       "purpose": null,
       "how": "Leave empty to generate.",
@@ -74,6 +76,7 @@
       "name": "legacy-app",
       "file": "testdata/inventory/manifests/elsewhere.yaml",
       "line": 1,
+      "applied": true,
       "origin": null,
       "purpose": null,
       "how": null,
@@ -102,6 +105,7 @@
       "name": "cloud-token",
       "file": "testdata/inventory/manifests/elsewhere.yaml",
       "line": 13,
+      "applied": true,
       "origin": "projected",
       "purpose": null,
       "how": null,
@@ -132,6 +136,7 @@
       "name": "payments-api",
       "file": "testdata/inventory/manifests/payments-api.yaml",
       "line": 1,
+      "applied": true,
       "origin": "provided",
       "purpose": "Charges customers and checks the provider's webhooks. Without it every checkout fails.",
       "how": "Payment provider dashboard, developers, API keys.",
@@ -163,6 +168,7 @@
       "name": "registry",
       "file": "testdata/inventory/manifests/registry.yaml",
       "line": 1,
+      "applied": true,
       "origin": "rolled",
       "purpose": null,
       "how": "Registry, robot accounts; a controller rotates it afterwards.",
@@ -183,6 +189,38 @@
           "fields": [
             "username",
             "password"
+          ],
+          "whole": false
+        }
+      ],
+      "unlisted": []
+    },
+    {
+      "namespace": "vault-only",
+      "name": "release-bot",
+      "file": "testdata/inventory/manifests/release-bot.yaml",
+      "line": 1,
+      "applied": false,
+      "origin": "provided",
+      "purpose": "Signs releases. CI reads it from the vault itself.",
+      "how": "GitHub, organisation settings, GitHub Apps, private keys.",
+      "docs": null,
+      "lifetime": null,
+      "expires": null,
+      "store": {
+        "kind": "ClusterSecretStore",
+        "name": "vault",
+        "found": true,
+        "vault": true,
+        "kvVersion": "v2"
+      },
+      "paths": [
+        {
+          "key": "ci/release-bot",
+          "mount": "kv",
+          "fields": [
+            "app_id",
+            "private_key"
           ],
           "whole": false
         }

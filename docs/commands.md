@@ -11,6 +11,34 @@
 `missing` and `seed` work with Vault and OpenBao, KV version 2. The others work with an ExternalSecret on any
 store.
 
+## `wellhead`
+
+Without a command, `wellhead` shows what it found on your machine and the command to run next:
+
+```text
+wellhead 0.6.0
+Find the secrets your charts need and your vault does not have.
+
+Commands
+  missing    Find the values your vault does not have yet
+  seed       Enter a value, test it and write it to the vault
+  inventory  List every value, what it is for and how to renew it
+  lint       Check that every ExternalSecret says where its value comes from
+
+Your setup
+  vault      https://vault.example.com
+  cluster    dev
+
+Next: see which values this chart is missing
+  helm template . | wellhead missing -
+
+Examples and flags: wellhead help COMMAND
+```
+
+It reads your environment, your kubeconfig and the current directory, and does not contact the vault or the
+cluster. In CI, or when standard input is not a terminal, it prints the usage text and exits 2. The reasoning is
+in [ADR-0023](adrs/0023-wellhead-without-a-command-shows-the-next-step.md).
+
 ## `wellhead missing`
 
 Find what the vault does not hold, reading every path and field from the vault itself. Without arguments

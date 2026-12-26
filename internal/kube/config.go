@@ -74,6 +74,7 @@ type execConfig struct {
 
 // Config is a resolved connection to one API server.
 type Config struct {
+	Context   string
 	Server    string
 	Namespace string
 	HTTP      *http.Client
@@ -186,6 +187,7 @@ func fromKubeconfig(data []byte, base, contextName string) (*Config, error) {
 		ns = "default"
 	}
 	c := &Config{
+		Context:   contextName,
 		Server:    strings.TrimRight(cl.Server, "/"),
 		Namespace: ns,
 		HTTP:      &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: tlsConf, Proxy: http.ProxyFromEnvironment}},
@@ -217,6 +219,7 @@ func inCluster() (*Config, error) {
 		host = "[" + host + "]"
 	}
 	return &Config{
+		Context:   "in-cluster",
 		Server:    "https://" + host + ":" + os.Getenv("KUBERNETES_SERVICE_PORT"),
 		Namespace: ns,
 		HTTP:      &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: pool}}},

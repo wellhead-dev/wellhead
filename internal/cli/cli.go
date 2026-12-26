@@ -52,6 +52,9 @@ type Deps struct {
 	Stderr      io.Writer
 	Prompt      prompt.Prompter
 	Interactive bool
+	Color       bool
+	CI          bool
+	Setup       func() Setup
 	Now         func() time.Time
 	Verifiers   verify.Registry
 	Cluster     func(ClusterOptions) (Cluster, error)
@@ -61,6 +64,9 @@ type Deps struct {
 }
 
 const usage = `wellhead makes every ExternalSecret declare where its value comes from.
+
+Example:
+  helm template my-chart | wellhead missing --mount vault=secret -
 
 Usage:
   wellhead lint [--require-purpose] [--store NAME]... [--exclude GLOB]... [PATH]...
@@ -74,7 +80,10 @@ Usage:
                 [-f PATH [--mount STORE=MOUNT]... [--exclude GLOB]...] NAMESPACE/NAME [FIELD=@FILE]...
   wellhead seed --missing [--namespace NS] [--write-only] [--no-sync] [--timeout 2m]
                 [-f PATH [--mount STORE=MOUNT]... [--exclude GLOB]...]
+  wellhead help [COMMAND]
   wellhead version
+
+wellhead help COMMAND shows the examples and flags of one command.
 
 lint and inventory read manifests on disk only. missing reads the manifests at PATH, or standard input for
 -, and without either the cluster. seed reads the manifests at -f PATH, and without it the cluster. The
@@ -95,29 +104,22 @@ func Run(ctx context.Context, args []string, d Deps) int {
 		d.PollEvery = 2 * time.Second
 	}
 	if len(args) == 0 {
+		if d.Interactive && !d.CI {
+			start(d.Stdout, d)
+			return 0
+		}
 		_, _ = fmt.Fprint(d.Stderr, usage)
 		return 2
 	}
-	secrets := &redact.Set{}
-	var err error
-	code := 0
 	switch args[0] {
-	case "lint":
-		code, err = lint(args[1:], d)
-	case "inventory":
-		code, err = inventory(args[1:], d)
-	case "missing":
-		code, err = missing(ctx, args[1:], d, secrets)
-	case "seed":
-		code, err = seed(ctx, args[1:], d, secrets)
 	case "version", "--version":
 		_, _ = fmt.Fprintln(d.Stdout, d.Version)
+		return 0
 	case "help", "-h", "--help":
-		_, _ = fmt.Fprint(d.Stdout, usage)
-	default:
-		_, _ = fmt.Fprintf(d.Stderr, "unknown command %q\n\n%s", args[0], usage)
-		return 2
+		return help(ctx, args[1:], d)
 	}
+	secrets := &redact.Set{}
+	code, err := run(ctx, args[0], args[1:], d, secrets)
 	if err != nil {
 		_, _ = fmt.Fprintln(d.Stderr, "wellhead: "+secrets.Error(err).Error())
 		if code == 0 {
@@ -125,6 +127,20 @@ func Run(ctx context.Context, args []string, d Deps) int {
 		}
 	}
 	return code
+}
+
+func run(ctx context.Context, name string, args []string, d Deps, secrets *redact.Set) (int, error) {
+	switch name {
+	case "lint":
+		return lint(args, d)
+	case "inventory":
+		return inventory(args, d)
+	case "missing":
+		return missing(ctx, args, d, secrets)
+	case "seed":
+		return seed(ctx, args, d, secrets)
+	}
+	return unknown(name, d), nil
 }
 
 type multi []string
@@ -136,8 +152,8 @@ func (m *multi) Set(v string) error {
 	return nil
 }
 
-func flags(name string, d Deps) *flag.FlagSet {
+func flags(name string) *flag.FlagSet {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
-	fs.SetOutput(d.Stderr)
+	fs.SetOutput(io.Discard)
 	return fs
 }

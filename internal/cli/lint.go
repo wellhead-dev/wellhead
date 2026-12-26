@@ -9,13 +9,13 @@ import (
 )
 
 func lint(args []string, d Deps) (int, error) {
-	fs := flags("lint", d)
+	fs := flags("lint")
 	var stores, excludes multi
 	fs.Var(&stores, "store", "check only ExternalSecrets on this store name, as the chart's storeNames value does (repeatable)")
 	fs.Var(&excludes, "exclude", "leave out paths matching this glob (repeatable)")
 	requirePurpose := fs.Bool("require-purpose", false, "also report every ExternalSecret whose value a person enters and that has no wellhead.dev/purpose")
-	if err := fs.Parse(args); err != nil {
-		return 2, nil
+	if code, done := parse(fs, args, d); done {
+		return code, nil
 	}
 	paths := fs.Args()
 	if len(paths) == 0 {

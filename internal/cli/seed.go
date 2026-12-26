@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/wellhead-dev/wellhead/internal/manifest"
 	"github.com/wellhead-dev/wellhead/internal/policy"
-	"github.com/wellhead-dev/wellhead/internal/prompt"
 	"github.com/wellhead-dev/wellhead/internal/redact"
 	"github.com/wellhead-dev/wellhead/internal/spec"
 	"github.com/wellhead-dev/wellhead/internal/vault"
@@ -28,133 +28,239 @@ type pathPlan struct {
 	existing   *vault.Secret
 	version    int
 	writeOnly  bool
-	named      bool
 	metaExists bool
 	live       bool
 	recorded   map[string]string
 	ask        []string
 }
 
+type seedOptions struct {
+	rotate, writeOnly, noSync bool
+	named                     []string
+	files                     map[string]string
+	timeout                   time.Duration
+}
+
+type seeder struct {
+	d       Deps
+	vault   Vault
+	cluster Cluster
+	stores  *stores
+	policy  *policy.Policy
+	secrets *redact.Set
+	seedOptions
+}
+
 func seed(ctx context.Context, args []string, d Deps, secrets *redact.Set) (int, error) {
 	fs := flags("seed", d)
-	rotate := fs.Bool("rotate", false, "ask for every field again, not only the missing ones (refused for preserve and rolled)")
-	var named multi
+	var o seedOptions
+	fs.BoolVar(&o.rotate, "rotate", false, "ask for every field again, not only the missing ones (refused for preserve and rolled)")
+	var named, from, excludes multi
 	fs.Var(&named, "field", "with --rotate: ask for this field only and keep the others as they are (repeatable)")
-	noSync := fs.Bool("no-sync", false, "do not force External Secrets Operator to sync afterwards")
-	timeout := fs.Duration("timeout", 2*time.Minute, "how long to wait for the ExternalSecret to become Ready")
-	writeOnly := fs.Bool("write-only", false, "the token may write values but not read them: decide from metadata and write only the asked fields, without a denied read in the audit log")
+	all := fs.Bool("missing", false, "seed every ExternalSecret that lacks a value a person enters, instead of one NAMESPACE/NAME")
+	ns := fs.String("namespace", "", "with --missing: only this namespace")
+	fs.Var(&from, "f", "read the ExternalSecrets from the manifests at this `path` instead of the cluster, and do not sync (repeatable)")
+	mounts := mountFlag{}
+	fs.Var(mounts, "mount", "with -f: STORE=MOUNT, the KV v2 mount of a store the manifests do not include (repeatable)")
+	fs.Var(&excludes, "exclude", "with -f: leave out paths matching this glob (repeatable)")
+	fs.BoolVar(&o.noSync, "no-sync", false, "do not force External Secrets Operator to sync afterwards")
+	fs.DurationVar(&o.timeout, "timeout", 2*time.Minute, "how long to wait for the ExternalSecret to become Ready")
+	fs.BoolVar(&o.writeOnly, "write-only", false, "the token may write values but not read them: decide from metadata and write only the asked fields, without a denied read in the audit log")
 	var co ClusterOptions
 	fs.StringVar(&co.Kubeconfig, "kubeconfig", "", "kubeconfig file")
 	fs.StringVar(&co.Context, "context", "", "kubeconfig context")
 	if err := fs.Parse(args); err != nil {
 		return 2, nil
 	}
-	if fs.NArg() < 1 {
-		return 2, errors.New("seed needs NAMESPACE/NAME")
-	}
-	if len(named) > 0 && !*rotate {
+	o.named = named
+	switch {
+	case *all && o.rotate:
+		return 2, errors.New("--missing fills only what is absent; --rotate takes one NAMESPACE/NAME")
+	case *all && fs.NArg() > 0:
+		return 2, errors.New("--missing takes no NAMESPACE/NAME and no FIELD=@FILE; seed an ExternalSecret that needs a file by its name")
+	case !*all && *ns != "":
+		return 2, errors.New("--namespace goes with --missing; one ExternalSecret is named as NAMESPACE/NAME")
+	case !*all && fs.NArg() < 1:
+		return 2, errors.New("seed needs NAMESPACE/NAME, or --missing for every ExternalSecret that lacks a value")
+	case len(o.named) > 0 && !o.rotate:
 		return 2, errors.New("--field goes with --rotate: it names the fields to replace")
+	case len(from) > 0 && (co.Kubeconfig != "" || co.Context != ""):
+		return 2, errors.New("--kubeconfig and --context select a cluster, but -f makes seed read manifests instead")
+	case len(from) == 0 && (len(mounts) > 0 || len(excludes) > 0):
+		return 2, errors.New("--mount and --exclude need -f with a path to manifests")
+	case slices.Contains(from, stdinArg):
+		return 2, errors.New("seed asks for values on standard input, so it cannot read manifests there; write them to a file and pass -f FILE")
 	}
-	ns, name, err := splitRef(fs.Arg(0))
-	if err != nil {
+	name := ""
+	if !*all {
+		var err error
+		if *ns, name, err = splitRef(fs.Arg(0)); err != nil {
+			return 2, err
+		}
+		if o.files, err = fileArgs(fs.Args()[1:]); err != nil {
+			return 2, err
+		}
+	}
+	s := &seeder{d: d, secrets: secrets, seedOptions: o}
+	var err error
+	if s.policy, err = policy.Load(); err != nil {
 		return 2, err
 	}
-	files, err := fileArgs(fs.Args()[1:])
-	if err != nil {
+	var found *manifests
+	var scanErr error
+	if len(from) > 0 {
+		found, scanErr = readManifests(from, excludes, *ns, mounts, nil)
+		s.stores = &stores{cluster: found, cache: map[string]storeResult{}}
+	} else {
+		if s.cluster, err = d.Cluster(co); err != nil {
+			return 2, err
+		}
+		s.stores = &stores{cluster: s.cluster, cache: map[string]storeResult{}}
+	}
+	if s.vault, err = d.Vault(); err != nil {
 		return 2, err
 	}
-	cluster, err := d.Cluster(co)
-	if err != nil {
-		return 2, err
+	if *all {
+		var items []map[string]any
+		if found != nil {
+			items = found.externalSecrets
+		} else if items, err = s.cluster.ListExternalSecrets(ctx, *ns); err != nil {
+			return 2, err
+		}
+		sort.SliceStable(items, func(i, j int) bool { return manifest.Ref(items[i]) < manifest.Ref(items[j]) })
+		code, err := s.missing(ctx, items)
+		if scanErr != nil {
+			return 2, errors.Join(err, scanErr)
+		}
+		return code, err
 	}
-	vc, err := d.Vault()
-	if err != nil {
-		return 2, err
+	var es map[string]any
+	if found != nil {
+		if es, err = found.one(*ns, name); err != nil {
+			return 2, errors.Join(err, scanErr)
+		}
+		if scanErr != nil {
+			_, _ = fmt.Fprintf(d.Stderr, "warning: %v\n", scanErr)
+		}
+	} else if es, err = s.cluster.GetExternalSecret(ctx, *ns, name); err != nil {
+		return 2, fmt.Errorf("ExternalSecret %s/%s: %w", *ns, name, err)
 	}
-	es, err := cluster.GetExternalSecret(ctx, ns, name)
-	if err != nil {
-		return 2, fmt.Errorf("ExternalSecret %s/%s: %w", ns, name, err)
+	wrote, code, err := s.one(ctx, es)
+	if err != nil || !wrote {
+		if err == nil {
+			_, _ = fmt.Fprintf(d.Stderr, "%s: the vault already holds every field it reads\n", manifest.Ref(es))
+		}
+		return code, err
 	}
-	ref := ns + "/" + name
-	pol, err := policy.Load()
-	if err != nil {
-		return 2, err
+	offerDelete(d, o.files)
+	if s.cluster == nil {
+		_, _ = fmt.Fprintln(d.Stderr, "  not synced: seed read the manifests, not the cluster")
+		return 0, nil
 	}
-	if vs := pol.Evaluate(es); len(vs) > 0 {
+	if o.noSync {
+		return 0, nil
+	}
+	since := d.Now()
+	if err := forceSync(ctx, s.cluster, *ns, name, since); err != nil {
+		return 1, err
+	}
+	if err := waitReady(ctx, d, s.cluster, *ns, name, since, o.timeout); err != nil {
+		return 1, err
+	}
+	return 0, nil
+}
+
+func (m *manifests) one(ns, name string) (map[string]any, error) {
+	var out []map[string]any
+	for _, es := range m.externalSecrets {
+		if manifest.Ref(es) == ns+"/"+name {
+			out = append(out, es)
+		}
+	}
+	switch len(out) {
+	case 0:
+		return nil, fmt.Errorf("ExternalSecret %s/%s is not in the manifests", ns, name)
+	case 1:
+		return out[0], nil
+	}
+	return nil, fmt.Errorf("ExternalSecret %s/%s is in the manifests %d times; render them first, or leave the others out with --exclude", ns, name, len(out))
+}
+
+func (s *seeder) one(ctx context.Context, es map[string]any) (bool, int, error) {
+	d, ref := s.d, manifest.Ref(es)
+	if vs := s.policy.Evaluate(es); len(vs) > 0 {
 		for _, v := range vs {
 			_, _ = fmt.Fprintln(d.Stderr, v.Message)
 		}
-		return 1, fmt.Errorf("%s does not meet spec %s; fix its annotations first", ref, pol.SpecVersion)
+		return false, 1, fmt.Errorf("%s does not meet spec %s; fix its annotations first", ref, s.policy.SpecVersion)
 	}
-	s, err := spec.Parse(spec.Annotations(es))
+	sp, err := spec.Parse(spec.Annotations(es))
 	if err != nil {
-		return 1, err
+		return false, 1, err
 	}
-	switch s.Origin {
+	switch sp.Origin {
 	case spec.Minted:
-		return 1, fmt.Errorf("%s is minted: a controller in the cluster writes it, not a person", ref)
+		return false, 1, fmt.Errorf("%s is minted: a controller in the cluster writes it, not a person", ref)
 	case spec.Projected:
-		return 1, fmt.Errorf("%s is projected: seed the ExternalSecret that owns its path", ref)
+		return false, 1, fmt.Errorf("%s is projected: seed the ExternalSecret that owns its path", ref)
 	}
-	if *rotate && (s.Origin == spec.Preserve || s.Origin == spec.Rolled) {
-		return 1, fmt.Errorf("%s is %s; wellhead never overwrites it", ref, s.Origin)
+	if s.rotate && (sp.Origin == spec.Preserve || sp.Origin == spec.Rolled) {
+		return false, 1, fmt.Errorf("%s is %s; wellhead never overwrites it", ref, sp.Origin)
 	}
 	if reads := spec.FieldsOf(es); len(reads) > 0 {
-		for _, f := range named {
+		for _, f := range s.named {
 			if !slices.Contains(reads, f) {
-				return 2, fmt.Errorf("--field takes a field %s reads: %s", ref, strings.Join(reads, ", "))
+				return false, 2, fmt.Errorf("--field takes a field %s reads: %s", ref, strings.Join(reads, ", "))
 			}
 		}
 	}
-	st := &stores{cluster: cluster, cache: map[string]storeResult{}}
-	vs, reason, err := st.vault(ctx, es)
+	vs, reason, err := s.stores.vault(ctx, es)
 	if err != nil {
-		return 2, err
+		return false, 2, err
 	}
 	if reason != "" {
-		return 1, fmt.Errorf("%s: %s", ref, reason)
+		return false, 1, fmt.Errorf("%s: %s", ref, reason)
 	}
 	var plans []*pathPlan
 	asked := 0
 	for _, t := range targets(vs, es) {
 		if len(t.fields) == 0 {
-			return 1, fmt.Errorf("%s reads all of %s/%s; list its fields in wellhead.dev/fields", ref, t.mount, t.key)
+			return false, 1, fmt.Errorf("%s reads all of %s/%s; list its fields in wellhead.dev/fields", ref, t.mount, t.key)
 		}
-		p, code, err := plan(ctx, d, vc, t, s, ref, *rotate, named, *writeOnly, secrets)
+		p, code, err := s.plan(ctx, t, sp, ref)
 		if err != nil {
-			return code, err
+			return false, code, err
 		}
 		asked += len(p.ask)
 		plans = append(plans, p)
 	}
 	if asked == 0 {
-		_, _ = fmt.Fprintf(d.Stderr, "%s: the vault already holds every field it reads\n", ref)
-		return 0, nil
+		return false, 0, nil
 	}
-	for f := range files {
+	for f := range s.files {
 		if !wanted(plans, f) {
-			return 2, fmt.Errorf("%s=@... names a field %s does not need", f, ref)
+			return false, 2, fmt.Errorf("%s=@... names a field %s does not need", f, ref)
 		}
 	}
-	_, _ = fmt.Fprintf(d.Stderr, "%s (%s)\n", ref, s.Origin)
-	if s.Purpose != "" {
-		_, _ = fmt.Fprintf(d.Stderr, "  %s\n", s.Purpose)
+	_, _ = fmt.Fprintf(d.Stderr, "%s (%s)\n", ref, sp.Origin)
+	if sp.Purpose != "" {
+		_, _ = fmt.Fprintf(d.Stderr, "  %s\n", sp.Purpose)
 	}
-	if s.How != "" {
-		_, _ = fmt.Fprintf(d.Stderr, "  %s\n", s.How)
+	if sp.How != "" {
+		_, _ = fmt.Fprintf(d.Stderr, "  %s\n", sp.How)
 	}
-	if s.Docs != "" {
-		_, _ = fmt.Fprintf(d.Stderr, "  %s\n", s.Docs)
+	if sp.Docs != "" {
+		_, _ = fmt.Fprintf(d.Stderr, "  %s\n", sp.Docs)
 	}
 	newValues := map[string]map[string]string{}
 	for _, p := range plans {
 		newValues[p.key] = map[string]string{}
 		for _, f := range p.ask {
-			v, err := ask(d, s, p, f, files)
+			v, err := ask(d, sp, p, f, s.files)
 			if err != nil {
-				return 1, err
+				return false, 1, err
 			}
-			secrets.Add(v)
+			s.secrets.Add(v)
 			newValues[p.key][f] = v
 		}
 	}
@@ -178,13 +284,13 @@ func seed(ctx context.Context, args []string, d Deps, secrets *redact.Set) (int,
 			delete(unread, k)
 		}
 	}
-	expires, err := runChecks(ctx, d, s, all, unread, secrets)
+	expires, err := runChecks(ctx, d, sp, all, unread, s.secrets)
 	if err != nil {
-		return 1, err
+		return false, 1, err
 	}
 	who := d.SeededBy
 	if who == "" {
-		if n, err := vc.Self(ctx); err == nil && n != "" {
+		if n, err := s.vault.Self(ctx); err == nil && n != "" {
 			who = n
 		} else {
 			who = os.Getenv("USER")
@@ -195,9 +301,9 @@ func seed(ctx context.Context, args []string, d Deps, secrets *redact.Set) (int,
 		if len(newValues[p.key]) == 0 {
 			continue
 		}
-		ver, known, err := p.write(ctx, vc, newValues[p.key])
+		ver, known, err := p.write(ctx, s.vault, newValues[p.key])
 		if err != nil {
-			return 1, fmt.Errorf("write %s/%s: %w; nothing more written", p.mount, p.key, err)
+			return false, 1, fmt.Errorf("write %s/%s: %w; nothing more written", p.mount, p.key, err)
 		}
 		meta := map[string]string{"seeded-by": who, "seeded-at": now.Format(time.RFC3339), recordFields: "", recordVersion: ""}
 		if !expires.IsZero() {
@@ -214,41 +320,37 @@ func seed(ctx context.Context, args []string, d Deps, secrets *redact.Set) (int,
 				meta[k] = v
 			}
 		}
-		if err := vc.MergeMetadata(ctx, p.mount, p.key, meta); err != nil {
-			_, _ = fmt.Fprintf(d.Stderr, "  warning: wrote %s/%s but not its custom metadata: %v\n", p.mount, p.key, secrets.Error(err))
+		if err := s.vault.MergeMetadata(ctx, p.mount, p.key, meta); err != nil {
+			_, _ = fmt.Fprintf(d.Stderr, "  warning: wrote %s/%s but not its custom metadata: %v\n", p.mount, p.key, s.secrets.Error(err))
 		}
 		_, _ = fmt.Fprintf(d.Stderr, "  wrote %s to %s/%s (version %d)\n", strings.Join(sortedKeys(newValues[p.key]), ", "), p.mount, p.key, ver)
 	}
-	offerDelete(d, files)
-	if *noSync {
-		return 0, nil
-	}
-	return sync(ctx, d, cluster, ns, name, *timeout)
+	return true, 0, nil
 }
 
-func plan(ctx context.Context, d Deps, vc Vault, t target, s spec.Spec, ref string, rotate bool, named []string, writeOnly bool, secrets *redact.Set) (*pathPlan, int, error) {
-	p := &pathPlan{target: t, writeOnly: writeOnly, named: len(named) > 0}
-	if !writeOnly {
-		sec, err := vc.Read(ctx, t.mount, t.key)
+func (s *seeder) plan(ctx context.Context, t target, sp spec.Spec, ref string) (*pathPlan, int, error) {
+	p := &pathPlan{target: t, writeOnly: s.writeOnly}
+	if !s.writeOnly {
+		sec, err := s.vault.Read(ctx, t.mount, t.key)
 		var notLive *vault.NotLiveError
 		switch {
 		case err == nil:
 			p.existing, p.version = sec, sec.Version
 			for _, v := range sec.Data {
-				secrets.Add(v)
+				s.secrets.Add(v)
 			}
 		case errors.As(err, &notLive):
 			p.version = notLive.Version
 		case errors.Is(err, vault.ErrNotFound):
 		case errors.Is(err, vault.ErrPermissionDenied):
 			p.writeOnly = true
-			_, _ = fmt.Fprintf(d.Stderr, "  no read access to %s/%s; deciding from its metadata and writing only the asked fields\n", t.mount, t.key)
+			_, _ = fmt.Fprintf(s.d.Stderr, "  no read access to %s/%s; deciding from its metadata and writing only the asked fields\n", t.mount, t.key)
 		default:
 			return nil, 2, err
 		}
 	}
 	if p.writeOnly {
-		if code, err := p.fromMetadata(ctx, vc, s, ref, rotate); err != nil {
+		if code, err := p.fromMetadata(ctx, s.vault, sp, ref, s.rotate); err != nil {
 			return nil, code, err
 		}
 	}
@@ -257,10 +359,10 @@ func plan(ctx context.Context, d Deps, vc Vault, t target, s spec.Spec, ref stri
 		have = p.existing.Data
 	}
 	for _, f := range t.fields {
-		if p.named && !slices.Contains(named, f) {
+		if len(s.named) > 0 && !slices.Contains(s.named, f) {
 			continue
 		}
-		if rotate || have == nil || !present(have, f) {
+		if s.rotate || have == nil || !present(have, f) {
 			p.ask = append(p.ask, f)
 		}
 	}
@@ -450,7 +552,7 @@ func runChecks(ctx context.Context, d Deps, s spec.Spec, values map[string]strin
 				return expires, err
 			}
 			if !ok {
-				return expires, prompt.ErrCancelled
+				return expires, errors.New("declined; nothing written")
 			}
 		}
 		if !res.Expires.IsZero() && (expires.IsZero() || res.Expires.Before(expires)) {
@@ -485,19 +587,22 @@ func offerDelete(d Deps, files map[string]string) {
 	}
 }
 
-func sync(ctx context.Context, d Deps, cluster Cluster, ns, name string, timeout time.Duration) (int, error) {
-	since := d.Now()
-	if err := cluster.ForceSync(ctx, ns, name, since); err != nil {
-		return 1, fmt.Errorf("force-sync %s/%s: %w", ns, name, err)
+func forceSync(ctx context.Context, cluster Cluster, ns, name string, now time.Time) error {
+	if err := cluster.ForceSync(ctx, ns, name, now); err != nil {
+		return fmt.Errorf("force-sync %s/%s: %w", ns, name, err)
 	}
+	return nil
+}
+
+func waitReady(ctx context.Context, d Deps, cluster Cluster, ns, name string, since time.Time, timeout time.Duration) error {
 	wctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cond, err := cluster.WaitReady(wctx, ns, name, since, d.PollEvery)
 	if err != nil {
-		return 1, fmt.Errorf("%s/%s is not Ready after %s (%s: %s)", ns, name, timeout, cond.Reason, cond.Message)
+		return fmt.Errorf("%s/%s is not Ready after %s (%s: %s)", ns, name, timeout, cond.Reason, cond.Message)
 	}
 	_, _ = fmt.Fprintf(d.Stderr, "  %s/%s is Ready\n", ns, name)
-	return 0, nil
+	return nil
 }
 
 func anyValues(m map[string]string) map[string]any {

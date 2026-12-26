@@ -219,6 +219,22 @@ run "seed --write-only --rotate --field patches only that field" "$writer" 0 see
 holds field/keys 3 '{"user":"user-b","token":"token-b","other":"other-a","port":5432}'
 record field/keys 'other port token user' 3
 
+jq -s '{apiVersion: "v1", kind: "List", items: .}' "$api/clustersecretstores/vault" <(external_secret file one provided file/one user user token
+  external_secret file two preserve file/two token token
+  cat "$api/namespaces/file/externalsecrets/"*) >"$tmp/manifests.yaml"
+unset KUBECONFIG
+run "seed -f needs no cluster" "$reader" 0 seed -f "$tmp/manifests.yaml" file/one <<<$'user-a\ntoken-a'
+says 'not synced'
+holds file/one 1 '{"user":"user-a","token":"token-a"}'
+bao POST secret/data/openbao-test/file/one '{"data":{"user":"user-a"}}' >/dev/null
+run "seed --missing -f goes on after a rejected value" "$reader" 1 seed --missing -f "$tmp/manifests.yaml" <<<$'token-b\nwrong'
+says '2 ExternalSecrets, 1 seeded, 1 not seeded: file/two'
+holds file/one 3 '{"user":"user-a","token":"token-b"}'
+run "seed --missing -f asks only what is still missing" "$reader" 0 seed --missing -f "$tmp/manifests.yaml" <<<token-c
+holds file/one 3 '{"user":"user-a","token":"token-b"}'
+holds file/two 1 '{"token":"token-c"}'
+run "seed --missing -f has nothing left to ask" "$reader" 0 seed --missing -f "$tmp/manifests.yaml" </dev/null
+
 step="no output shows a value"
 grep -oE '(user|token|other)-[abc]\b|\bwrong\b' "$tmp/all" >"$tmp/out" && fail "wellhead printed a value"
 

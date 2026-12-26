@@ -63,6 +63,40 @@ The other fields stay as they are, and the checks run on the new and the kept va
 `expires`, so a `lifetime` counts again from this write, also for the values that stayed. A name the
 ExternalSecret does not read is an error that lists the names it does read.
 
+### Fill everything that is missing
+
+`--missing` goes through every ExternalSecret and asks only the values that are not in the vault yet:
+
+```sh
+wellhead seed --missing                    # or --namespace apps
+```
+
+Each ExternalSecret is asked, checked and written on its own. An empty answer, or a value its check rejects,
+writes nothing for that one and goes on to the next; the last line names the ones that are left. A field that
+needs a file is seeded by name, with `FIELD=@FILE`. `minted` and `projected` ExternalSecrets are skipped,
+because no person enters their value. `--missing` never replaces a value that is there.
+
+The exit status is 1 when something is left or an ExternalSecret does not meet the spec, and 2 when wellhead
+could not check one.
+
+### Seed before the deploy
+
+`-f PATH` reads the ExternalSecrets from manifests instead of the cluster, so the value can be in the vault
+before anything waits for it. It works for one ExternalSecret and with `--missing`:
+
+```sh
+helm template my-chart > rendered.yaml
+wellhead seed -f rendered.yaml --mount vault=secret apps/registry
+wellhead seed -f rendered.yaml --mount vault=secret --missing --namespace apps
+```
+
+`--mount`, `--exclude` and `--namespace` work as they do for `missing`. Nothing is synced. `-f -` is refused,
+because standard input is where the values come from.
+
+A manifest names the vault path a value goes to and the server a check sends it to. Seed only from manifests
+you have reviewed, not from a pull request you have not read. The reasoning is in
+[ADR-0016](adrs/0016-seed-reads-manifests-and-fills-everything-that-is-missing.md).
+
 ### Seed without read access
 
 A person who may put a value in the vault but not read it back can seed too, with a policy like this

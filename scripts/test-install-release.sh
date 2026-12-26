@@ -8,10 +8,11 @@ sha256() { if command -v sha256sum > /dev/null; then sha256sum "$@"; else shasum
 commit=$(printf '%040d' 7)
 tag_object=$(printf '%040d' 8)
 mkdir "$fixture/bin" "$fixture/release"
-printf '#!/bin/sh\necho fake wellhead\n' > "$fixture/release/wellhead"
-chmod +x "$fixture/release/wellhead"
 for platform in linux_amd64 linux_arm64 darwin_amd64 darwin_arm64; do
-  tar -czf "$fixture/release/wellhead_9.9.9_$platform.tar.gz" -C "$fixture/release" wellhead
+  mkdir "$fixture/$platform"
+  printf '#!/bin/sh\necho fake wellhead %s\n' "$platform" > "$fixture/$platform/wellhead"
+  chmod +x "$fixture/$platform/wellhead"
+  tar -czf "$fixture/release/wellhead_9.9.9_$platform.tar.gz" -C "$fixture/$platform" wellhead
 done
 (cd "$fixture/release" && sha256 ./*.tar.gz | sed 's# \./# #' > checksums.txt)
 cp "$fixture/release/checksums.txt" "$fixture/good.txt"
@@ -30,19 +31,24 @@ set -euo pipefail
 [[ "$*" == "ls-remote --tags https://github.com/wellhead-dev/wellhead v*" ]] || { echo "unexpected git $*" >&2; exit 2; }
 printf '%s\trefs/tags/v9.9.9\n%s\trefs/tags/v9.9.9^{}\n' "$FAKE_TAG_OBJECT" "$FAKE_COMMIT"
 GIT
-chmod +x "$fixture/bin/curl" "$fixture/bin/git"
+cat > "$fixture/bin/uname" <<'UNAME'
+#!/usr/bin/env bash
+case "$1" in -s) echo "${FAKE_MACHINE%-*}" ;; -m) echo "${FAKE_MACHINE#*-}" ;; *) exit 2 ;; esac
+UNAME
+chmod +x "$fixture/bin/curl" "$fixture/bin/git" "$fixture/bin/uname"
+machine=Linux-x86_64 platform=linux_amd64
 install() {
   rm -rf "$fixture/runner"
   mkdir "$fixture/runner"
   : > "$fixture/path"
   : > "$fixture/output"
-  PATH="$fixture/bin:$PATH" FAKE_RELEASE="$fixture/release" FAKE_COMMIT=$commit FAKE_TAG_OBJECT=$tag_object \
+  PATH="$fixture/bin:$PATH" FAKE_RELEASE="$fixture/release" FAKE_COMMIT=$commit FAKE_TAG_OBJECT=$tag_object FAKE_MACHINE=$machine \
     WELLHEAD_VERSION=$1 WELLHEAD_ACTION_REF=$2 RUNNER_TEMP="$fixture/runner" GITHUB_PATH="$fixture/path" GITHUB_OUTPUT="$fixture/output" \
     bash "$root/scripts/install-release.sh" > "$fixture/log" 2>&1
 }
 installs() {
   install "$1" "$2" || fail "$3: $(cat "$fixture/log")"
-  [[ "$("$(cat "$fixture/path")/wellhead")" == 'fake wellhead' ]] || fail "$3: the PATH does not hold wellhead"
+  [[ "$("$(cat "$fixture/path")/wellhead")" == "fake wellhead $platform" ]] || fail "$3: the PATH does not hold wellhead for $platform"
   [[ "$(cat "$fixture/output")" == version=v9.9.9 ]] || fail "$3: the version output is $(cat "$fixture/output")"
 }
 refuses() {
@@ -54,6 +60,17 @@ installs v9.9.9 '' 'a version input'
 installs '' v9.9.9 'an action pinned to a tag'
 installs '' "$commit" 'an action pinned to a commit'
 installs v9.9.9 development 'a version input next to a branch'
+while read -r machine platform; do
+  installs v9.9.9 '' "$machine"
+done <<'MACHINES'
+Linux-aarch64 linux_arm64
+Linux-arm64 linux_arm64
+Darwin-x86_64 darwin_amd64
+Darwin-arm64 darwin_arm64
+MACHINES
+machine=Windows_NT-x86_64
+refuses v9.9.9 '' 'a system without a release' 'no release for Windows_NT on x86_64'
+machine=Linux-x86_64 platform=linux_amd64
 refuses '' development 'a branch' 'is not a release such as'
 refuses '' '' 'an action without a ref' 'is not a release such as'
 refuses '' "$(printf '%040d' 9)" 'a commit without a tag' 'is not a release;'

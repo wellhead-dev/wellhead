@@ -38,7 +38,7 @@ func (p page) ask(label string, hidden bool) (string, error) {
 	return v.String(), nil
 }
 
-func (p page) Secret(label string) (string, error) { return p.ask(label+" (hidden): ", true) }
+func (p page) Secret(label string) (string, error) { return p.ask(label+": ", true) }
 
 func (p page) Line(label string) (string, error) { return p.ask(label+": ", false) }
 

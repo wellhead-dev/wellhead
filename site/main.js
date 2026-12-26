@@ -129,9 +129,9 @@ function prompt() {
 }
 
 function place() {
-  dots.textContent = question?.hidden ? '•'.repeat(command.value.length) : '';
+  dots.textContent = question?.hidden ? '•'.repeat(Math.min(32, command.value.length)) : '';
   dots.style.left = `-${command.scrollLeft}px`;
-  const at = command.selectionStart ?? command.value.length;
+  const at = Math.min(question?.hidden ? 32 : Infinity, command.selectionStart ?? command.value.length);
   caret.style.left = `calc(${at}ch - ${command.scrollLeft}px)`;
 }
 
@@ -238,7 +238,7 @@ async function enter(text) {
   if (question) {
     const { label, hidden, settle } = question;
     question = null;
-    print(`${label}${hidden ? '•'.repeat(text.length) : text}\n`);
+    print(`${label}${hidden ? '•'.repeat(text ? 8 : 0) : text}\n`);
     prompt();
     settle(text);
     return;

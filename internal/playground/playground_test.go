@@ -25,21 +25,21 @@ type answers struct {
 	out  *bytes.Buffer
 }
 
-func (a *answers) next(label string) (string, error) {
+func (a *answers) next(label string, hidden bool) (string, error) {
 	if len(a.list) == 0 {
 		return "", errors.New("no more answers")
 	}
 	v := a.list[0]
 	a.list = a.list[1:]
-	if strings.HasSuffix(label, "(hidden):") {
-		label += " " + strings.Repeat("•", len(v))
+	if hidden && v != "" {
+		label += " ••••••••"
 	}
 	a.out.WriteString(label + "\n")
 	return v, nil
 }
 
-func (a *answers) Secret(label string) (string, error) { return a.next(label + " (hidden):") }
-func (a *answers) Line(label string) (string, error)   { return a.next(label + ":") }
+func (a *answers) Secret(label string) (string, error) { return a.next(label+":", true) }
+func (a *answers) Line(label string) (string, error)   { return a.next(label+":", false) }
 func (a *answers) Confirm(string) (bool, error)        { return false, nil }
 
 type visitor struct {

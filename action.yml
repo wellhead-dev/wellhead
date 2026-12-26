@@ -1,0 +1,23 @@
+name: Set up wellhead
+description: Put the wellhead CLI on the PATH, checked against the checksums of its release
+inputs:
+  version:
+    description: >-
+      The release to install, such as v0.4.0. Without it, the release whose tag this action is pinned to, by
+      tag or by commit.
+    required: false
+    default: ""
+outputs:
+  version:
+    description: The release that was installed
+    value: ${{ steps.install.outputs.version }}
+runs:
+  using: composite
+  steps:
+    - id: install
+      shell: bash
+      env:
+        WELLHEAD_VERSION: ${{ inputs.version }}
+        WELLHEAD_ACTION_REF: ${{ github.action_ref }}
+        WELLHEAD_ACTION_PATH: ${{ github.action_path }}
+      run: bash "$WELLHEAD_ACTION_PATH/scripts/install-release.sh"

@@ -11,5 +11,6 @@ helm lint deploy/charts/wellhead --set admissionPolicy.validationActions='{Deny}
 helm template wellhead deploy/charts/wellhead >/dev/null
 bash scripts/check-policy-offline.sh
 bash scripts/test-push-chart.sh
+bash scripts/test-install-release.sh
 actionlint
 uv run --no-project scripts/brand.py --check

@@ -121,7 +121,8 @@ write anyway, or writes nothing when there is no terminal. The reasoning is in
 
 ## `wellhead lint`
 
-Lint manifests in CI; the exit status is 1 when a rule is broken. Render Helm charts first:
+Lint manifests in CI; the exit status is 1 when a rule is broken. [In CI](ci.md) has a workflow to copy.
+Render Helm charts first:
 
 ```sh
 wellhead lint kubernetes/

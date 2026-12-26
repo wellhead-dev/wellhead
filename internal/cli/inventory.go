@@ -22,6 +22,7 @@ type inventoryItem struct {
 	Name      string          `json:"name"`
 	File      string          `json:"file"`
 	Line      int             `json:"line"`
+	Applied   bool            `json:"applied"`
 	Origin    *string         `json:"origin"`
 	Purpose   *string         `json:"purpose"`
 	How       *string         `json:"how"`
@@ -103,6 +104,7 @@ func inventory(args []string, d Deps) (int, error) {
 			Name:      name(doc.Object),
 			File:      doc.Path,
 			Line:      doc.Line,
+			Applied:   spec.Applied(doc.Object),
 			Store:     inventoryStore{Kind: ref.Kind, Name: ref.Name},
 			Paths:     []inventoryPath{},
 			Unlisted:  spec.Unlisted(doc.Object),

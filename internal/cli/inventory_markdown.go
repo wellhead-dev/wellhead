@@ -160,7 +160,11 @@ func (r keyReader) ref() string {
 }
 
 func (r keyReader) where() string {
-	return code(r.ref()) + " in " + code(r.item.File)
+	where := code(r.ref()) + " in " + code(r.item.File)
+	if !r.item.Applied {
+		where += ", not applied to a cluster"
+	}
+	return where
 }
 
 func (r keyReader) renew() string {
@@ -185,7 +189,14 @@ func (r keyReader) renew() string {
 	if r.item.Namespace == "" {
 		ref = "NAMESPACE/" + ref
 	}
-	return code("wellhead seed --rotate " + ref)
+	if r.item.Applied {
+		return code("wellhead seed --rotate " + ref)
+	}
+	mount := "MOUNT"
+	if r.path.Mount != nil {
+		mount = *r.path.Mount
+	}
+	return code(fmt.Sprintf("wellhead seed --rotate -f %s --mount %s=%s %s", r.item.File, r.item.Store.Name, mount, ref))
 }
 
 func fieldList(readers []keyReader) string {

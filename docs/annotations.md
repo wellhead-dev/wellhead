@@ -25,3 +25,12 @@ by [ADR-0007](adrs/0007-purpose-says-what-a-value-is-for-and-lint-can-require-it
 CLI from before it reports the key as unknown (WH013), so upgrade both before you use it.
 
 [Try it](try-it.md#say-where-a-value-comes-from) has a complete example.
+
+## A value External Secrets Operator does not read
+
+A key that a CI job or a script reads from the vault itself can be declared too. Write an ExternalSecret for
+it, add `config.kubernetes.io/local-config: "true"` and do not apply it: kustomize leaves it out, while `lint`,
+`inventory` and `missing PATH` read it. Without kustomize, keep the file outside what you deploy; for Argo CD
+add the comment `# +argocd:skip-file-rendering`.
+[ADR-0018](adrs/0018-a-vault-path-without-an-externalsecret-is-declared-in-one-that-is-not-applied.md) has an
+example and the reasoning.

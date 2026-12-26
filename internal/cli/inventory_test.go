@@ -118,6 +118,30 @@ func TestInventoryMarkdownOffersSeedOnlyWhereItWorks(t *testing.T) {
 	}
 }
 
+func TestInventoryMarkdownSeedsAnUnappliedFileFromDisk(t *testing.T) {
+	es := `
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: release-bot
+  namespace: vault-only
+  annotations:
+    config.kubernetes.io/local-config: "true"
+    wellhead.dev/origin: provided
+spec:
+  secretStoreRef: { kind: ClusterSecretStore, name: vault }
+  data: [{ secretKey: a, remoteRef: { key: ci/release-bot, property: private_key } }]
+`
+	store := "---\napiVersion: external-secrets.io/v1\nkind: ClusterSecretStore\nmetadata: { name: vault }\nspec: { provider: { vault: { path: kv } } }\n"
+	for manifests, mount := range map[string]string{es: "MOUNT", es + store: "kv"} {
+		out, _ := inventoryOf(t, "markdown", manifests)
+		if !strings.Contains(out, "- Renew: `wellhead seed --rotate -f x.yaml --mount vault="+mount+" vault-only/release-bot`\n") ||
+			!strings.Contains(out, "`vault-only/release-bot` in `x.yaml`, not applied to a cluster\n") {
+			t.Errorf("got:\n%s", out)
+		}
+	}
+}
+
 func TestInventoryLeavesOutAnUnreadableDate(t *testing.T) {
 	out, errOut := inventoryOf(t, "json", `
 apiVersion: external-secrets.io/v1

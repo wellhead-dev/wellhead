@@ -144,7 +144,8 @@ wellhead inventory --origin provided -o json kubernetes/ | jq '.items[].paths[]'
 
 The JSON carries `specVersion`; its shape is in
 [ADR-0006](adrs/0006-inventory-lists-vault-paths-from-manifests-as-versioned-json.md). Each item also has
-`purpose`, `how`, `docs`, `lifetime` and `expires` from the annotations, or `null`.
+`purpose`, `how`, `docs`, `lifetime` and `expires` from the annotations, or `null`. `applied` is `false`
+for a [value External Secrets Operator does not read](annotations.md#a-value-external-secrets-operator-does-not-read).
 
 For a page people can read, use `-o markdown`. It has one entry per vault path: what the value is for, where
 to get a new one, how long it lasts and the `seed` command that replaces it

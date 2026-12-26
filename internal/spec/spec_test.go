@@ -63,6 +63,18 @@ func TestParseKeepsWhatItCanRead(t *testing.T) {
 	}
 }
 
+func TestApplied(t *testing.T) {
+	for value, want := range map[string]bool{"true": false, "false": true, "": true} {
+		es := map[string]any{"metadata": map[string]any{"annotations": map[string]any{spec.LocalConfig: value}}}
+		if got := spec.Applied(es); got != want {
+			t.Errorf("%q: got %v", value, got)
+		}
+	}
+	if !spec.Applied(map[string]any{}) {
+		t.Error("an ExternalSecret without annotations is applied")
+	}
+}
+
 func TestPaths(t *testing.T) {
 	es := map[string]any{
 		"metadata": map[string]any{"annotations": map[string]any{"wellhead.dev/fields": "username password"}},

@@ -27,7 +27,9 @@ Evidence stays out of the record: research goes in `docs/research/YYYY-MM-DD-<to
 | [0008](0008-missing-warns-about-an-expiry-stored-in-the-vault.md) | wellhead missing warns about an expiry stored in the vault | accepted |
 | [0011](0011-missing-reads-manifests-or-standard-input-instead-of-a-cluster.md) | wellhead missing reads manifests or standard input instead of a cluster | accepted |
 | [0012](0012-releases-are-cut-by-upstream-packages-locked-in-this-repository.md) | Releases are cut by upstream packages locked in this repository | accepted |
-| [0013](0013-the-website-is-static-files-in-this-repository-on-github-pages.md) | The website is static files in this repository, on GitHub Pages | accepted |
+| [0013](0013-the-website-is-static-files-in-this-repository-on-github-pages.md) | The website is static files in this repository, on GitHub Pages | superseded by 0020 |
 | [0016](0016-seed-reads-manifests-and-fills-everything-that-is-missing.md) | wellhead seed reads manifests, and fills everything that is missing in one run | accepted |
 | [0017](0017-inventory-says-how-to-renew-a-value-and-prints-a-list-people-can-read.md) | wellhead inventory says how to renew a value and prints a list people can read | accepted |
+| [0018](0018-a-vault-path-without-an-externalsecret-is-declared-in-one-that-is-not-applied.md) | A vault path without an ExternalSecret is declared in one that is not applied | accepted |
 | [0019](0019-ci-installs-wellhead-with-an-action-that-names-its-own-release.md) | CI installs wellhead with an action that names its own release | accepted |
+| [0020](0020-the-website-is-served-by-a-cloudflare-worker.md) | The website is served by a Cloudflare Worker | accepted |

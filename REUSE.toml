@@ -24,5 +24,5 @@ SPDX-License-Identifier = "Apache-2.0"
 [[annotations]]
 path = "site/fonts/*.woff2"
 precedence = "override"
-SPDX-FileCopyrightText = "2017 IBM Corp. with Reserved Font Name \"Plex\""
+SPDX-FileCopyrightText = "2024 The Geist Project Authors (https://github.com/vercel/geist-font.git)"
 SPDX-License-Identifier = "OFL-1.1"

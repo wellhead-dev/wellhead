@@ -45,11 +45,14 @@ func (e *storeNotGivenError) Error() string {
 type manifests struct {
 	externalSecrets []map[string]any
 	stores          map[string]map[string]any
+	workloads       []map[string]any
 	mounts          mountFlag
 }
 
 func readManifests(args, excludes []string, ns string, mounts mountFlag, stdin io.Reader) (*manifests, error) {
-	keep := func(o map[string]any) bool { return manifest.IsExternalSecret(o) || manifest.IsStore(o) }
+	keep := func(o map[string]any) bool {
+		return manifest.IsExternalSecret(o) || manifest.IsStore(o) || manifest.IsWorkload(o)
+	}
 	var docs []manifest.Document
 	var errs []error
 	for _, arg := range args {
@@ -76,6 +79,10 @@ func readManifests(args, excludes []string, ns string, mounts mountFlag, stdin i
 		if manifest.IsStore(obj) {
 			kind, _ := obj["kind"].(string)
 			m.stores[storeKey(kind, namespace(obj), name(obj))] = obj
+			continue
+		}
+		if manifest.IsWorkload(obj) {
+			m.workloads = append(m.workloads, obj)
 			continue
 		}
 		if ns == "" || namespace(obj) == ns {
@@ -111,6 +118,24 @@ func (m *manifests) GetStore(_ context.Context, kind, ns, name string) (map[stri
 		return s, nil
 	}
 	return nil, &storeNotGivenError{kind: kind, name: name}
+}
+
+// GetWorkload returns a workload from the manifests; without ns, the only one of that kind and name.
+func (m *manifests) GetWorkload(_ context.Context, kind manifest.WorkloadKind, ns, workload string) (map[string]any, error) {
+	var found map[string]any
+	for _, obj := range m.workloads {
+		if !kind.Is(obj) || name(obj) != workload || (ns != "" && namespace(obj) != ns) {
+			continue
+		}
+		if found != nil {
+			return nil, fmt.Errorf("the manifests have more than one %s %s; name one with --namespace", kind.Kind, workload)
+		}
+		found = obj
+	}
+	if found == nil {
+		return nil, fmt.Errorf("%s %s is not in the manifests", kind.Kind, workload)
+	}
+	return found, nil
 }
 
 func onceApplied(r row) string {

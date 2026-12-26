@@ -71,6 +71,20 @@ wellhead missing --fail-on expiring --expiring-within 30d
 many ExternalSecrets were skipped, and why. The reasoning is in
 [ADR-0014](adrs/0014-missing-can-fail-on-an-expiry-and-print-json.md).
 
+To look at a part, select by workload, label or store:
+
+```sh
+wellhead missing --namespace shop --for deploy/shop   # the Secrets this Deployment uses
+wellhead missing -l app=shop,tier!=test               # labels of the ExternalSecret
+wellhead missing --store vault                        # repeatable
+```
+
+`--for` takes a Deployment, StatefulSet, DaemonSet, Job, CronJob or Pod, and reads which Secrets its pods use.
+In the cluster that needs `get` on the workload, and no access to Secrets. Secrets that come from no
+ExternalSecret are named on standard error and do not change the exit status. The flags also work on
+manifests, as long as the workload is in them. The reasoning is in
+[ADR-0015](adrs/0015-missing-selects-by-workload-label-and-store.md).
+
 ## `wellhead seed`
 
 Seed one ExternalSecret. wellhead shows `purpose` and `how`, asks each missing field without echo

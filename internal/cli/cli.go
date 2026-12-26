@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/wellhead-dev/wellhead/internal/kube"
+	"github.com/wellhead-dev/wellhead/internal/manifest"
 	"github.com/wellhead-dev/wellhead/internal/prompt"
 	"github.com/wellhead-dev/wellhead/internal/redact"
 	"github.com/wellhead-dev/wellhead/internal/vault"
@@ -23,6 +24,8 @@ type Cluster interface {
 	GetStore(ctx context.Context, kind, ns, name string) (map[string]any, error)
 	ForceSync(ctx context.Context, ns, name string, now time.Time) error
 	WaitReady(ctx context.Context, ns, name string, since time.Time, every time.Duration) (kube.Condition, error)
+	GetWorkload(ctx context.Context, kind manifest.WorkloadKind, ns, name string) (map[string]any, error)
+	Namespace() string
 }
 
 // Vault is the part of the KV v2 API wellhead uses.
@@ -65,6 +68,7 @@ Usage:
                      [-o table|json|markdown] [PATH]...
   wellhead missing [--namespace NS] [--verify] [--all] [--write-only] [-o table|json]
                    [--fail-on unknown|expiring|expired]... [--expiring-within 14d]
+                   [--for KIND/NAME] [-l SELECTOR] [--store NAME]...
                    [--mount STORE=MOUNT]... [--exclude GLOB]... [PATH|-]...
   wellhead seed [--rotate [--field NAME]...] [--write-only] [--no-sync] [--timeout 2m]
                 [-f PATH [--mount STORE=MOUNT]... [--exclude GLOB]...] NAMESPACE/NAME [FIELD=@FILE]...

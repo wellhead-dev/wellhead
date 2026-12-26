@@ -27,3 +27,4 @@ Evidence stays out of the record: research goes in `docs/research/YYYY-MM-DD-<to
 | [0008](0008-missing-warns-about-an-expiry-stored-in-the-vault.md) | wellhead missing warns about an expiry stored in the vault | accepted |
 | [0011](0011-missing-reads-manifests-or-standard-input-instead-of-a-cluster.md) | wellhead missing reads manifests or standard input instead of a cluster | accepted |
 | [0012](0012-releases-are-cut-by-upstream-packages-locked-in-this-repository.md) | Releases are cut by upstream packages locked in this repository | accepted |
+| [0013](0013-the-website-is-static-files-in-this-repository-on-github-pages.md) | The website is static files in this repository, on GitHub Pages | accepted |

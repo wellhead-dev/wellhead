@@ -51,6 +51,9 @@ func TestSiteShowsWhatMissingPrints(t *testing.T) {
 	if first := html.UnescapeString(block(`(?s)<pre id="output"[^>]*><code>(.*?)</code>`)); first != runs["100"] {
 		t.Errorf("the page opens with other output than run 100:\n%s", first)
 	}
+	if demo := html.UnescapeString(block(`(?s)<div class="scene" id="scene-ask">.*?(EXTERNALSECRET .*?)</code>`)); demo != runs["100"] {
+		t.Errorf("the demonstration shows other output than run 100:\n%s", demo)
+	}
 	for _, state := range []string{"000", "001", "010", "011", "100", "101", "110", "111"} {
 		h := newHarness()
 		database := map[string]string{}

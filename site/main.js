@@ -22,3 +22,25 @@ for (const hole of holes) {
   });
 }
 document.getElementById('hint').classList.add('ready');
+
+const steps = [...document.querySelectorAll('.steps button')];
+const next = document.querySelector('.next');
+
+function openScene(index) {
+  steps.forEach((step, i) => {
+    const scene = document.getElementById(`scene-${step.dataset.scene}`);
+    scene.hidden = i !== index;
+    scene.classList.toggle('shown', i === index);
+    if (i === index) step.setAttribute('aria-current', 'step');
+    else step.removeAttribute('aria-current');
+  });
+  const following = steps[(index + 1) % steps.length];
+  next.firstChild.textContent = index + 1 < steps.length ? 'Next: ' : 'Again: ';
+  next.querySelector('span').textContent = following.textContent;
+  next.onclick = () => openScene((index + 1) % steps.length);
+}
+
+document.querySelector('.steps').hidden = false;
+next.hidden = false;
+steps.forEach((step, index) => step.addEventListener('click', () => openScene(index)));
+openScene(0);

@@ -26,6 +26,11 @@ const command = document.getElementById('command');
 const ask = document.getElementById('ask');
 const next = document.getElementById('next');
 const pod = document.getElementById('pod');
+const caret = document.getElementById('caret');
+const mode = document.getElementById('mode');
+const frame = document.getElementById('window');
+const grow = document.getElementById('grow');
+const still = matchMedia('(prefers-reduced-motion: reduce)');
 
 let state = { installed: false, rendered: false, pod: '', values: [{ present: true }, { present: false }, { present: false }] };
 let question = null;
@@ -35,6 +40,7 @@ let block = null;
 const queue = [];
 const history = [];
 let recalled = 0;
+let typing = false;
 
 function print(text, kind) {
   if (!block) {
@@ -61,14 +67,19 @@ function table(output) {
 }
 
 function show() {
+  let news = '';
   for (const value of state.values) {
     const row = value.field && document.querySelector(`[data-value="${value.secret}/${value.field}"]`);
     if (!row) continue;
+    if (value.present && row.className === 'out') news = 'yes';
     row.className = value.present ? 'in' : 'out';
-    row.querySelector('i').textContent = value.present ? 'in the vault' : 'missing';
+    row.querySelector('i').textContent = value.present ? 'stored' : 'missing';
   }
-  pod.className = { '': 'none', Running: 'yes' }[state.pod] ?? 'no';
-  pod.textContent = state.pod ? `Pod shop: ${state.pod}` : 'Nothing installed yet';
+  const health = { '': 'none', Running: 'yes' }[state.pod] ?? 'no';
+  if (health !== pod.className && health !== 'none') news = health;
+  if (news) document.dispatchEvent(new CustomEvent('wellhead', { detail: news }));
+  pod.className = health;
+  pod.textContent = state.pod ? `pod/shop ${state.pod}` : 'Nothing installed yet';
 }
 
 function suggestions() {
@@ -95,7 +106,7 @@ function offer() {
     button.type = 'button';
     button.textContent = label;
     button.addEventListener('click', () => {
-      if (busy && !question) return;
+      if (typing || (busy && !question)) return;
       queue.push(...lines);
       advance();
       command.focus({ preventScroll: true });
@@ -108,14 +119,61 @@ function prompt() {
   ask.textContent = question ? question.label : '$';
   line.classList.toggle('hidden', Boolean(question?.hidden));
   line.classList.toggle('waiting', busy && !question);
+  line.classList.toggle('asking', Boolean(question));
+  mode.textContent = question ? 'waiting for you' : busy ? 'running' : 'ready';
   command.setAttribute('aria-label', question ? question.label : 'Command');
+  place();
   offer();
   screen.scrollTop = screen.scrollHeight;
 }
 
-function advance() {
-  if (queue.length === 0) return;
-  if (question || !busy) enter(queue.shift());
+function place() {
+  const at = question?.hidden ? 0 : command.selectionStart ?? command.value.length;
+  caret.style.left = `calc(${at}ch - ${command.scrollLeft}px)`;
+}
+
+const pause = (time) => new Promise((resolve) => { setTimeout(resolve, time); });
+
+async function advance() {
+  if (queue.length === 0 || typing || (busy && !question)) return;
+  const text = queue.shift();
+  if (!question?.hidden && !still.matches) {
+    typing = true;
+    const step = Math.max(1, Math.round(text.length / 28));
+    for (let end = step; typing && end < text.length + step; end += step) {
+      command.value = text.slice(0, end);
+      command.scrollLeft = command.scrollWidth;
+      place();
+      await pause(16);
+    }
+    if (!typing) return;
+    await pause(140);
+    typing = false;
+  }
+  enter(text);
+}
+
+async function replay() {
+  const code = document.getElementById('first-run');
+  const whole = [...code.childNodes];
+  const [typed, ...rest] = whole;
+  const text = typed.textContent;
+  let stopped = false;
+  const stop = () => { stopped = true; };
+  frame.addEventListener('pointerdown', stop, { once: true });
+  frame.addEventListener('focusin', stop, { once: true });
+  log.setAttribute('aria-live', 'off');
+  line.classList.add('waiting');
+  code.replaceChildren(typed);
+  for (let end = 2; !stopped && end <= text.length; end += 2) {
+    typed.textContent = text.slice(0, end);
+    await pause(22);
+  }
+  typed.textContent = text;
+  if (!stopped) await pause(260);
+  code.replaceChildren(typed, ...rest);
+  line.classList.toggle('waiting', busy);
+  log.removeAttribute('aria-live');
 }
 
 async function load() {
@@ -215,13 +273,14 @@ async function enter(text) {
 
 line.addEventListener('submit', (event) => {
   event.preventDefault();
-  if (question || !busy) enter(command.value);
+  if (!typing && (question || !busy)) enter(command.value);
 });
 command.addEventListener('focus', () => { start().catch(() => {}); }, { once: true });
 command.addEventListener('keydown', (event) => {
   if (event.ctrlKey && event.key === 'c' && command.selectionStart === command.selectionEnd) {
     event.preventDefault();
     queue.length = 0;
+    typing = false;
     if (question) {
       const { label, settle } = question;
       question = null;
@@ -253,4 +312,22 @@ if ('DecompressionStream' in globalThis && 'WebAssembly' in globalThis) {
   line.hidden = false;
   next.hidden = false;
   prompt();
+  if (!still.matches && scrollY < 200) replay();
 }
+
+command.addEventListener('input', place);
+document.addEventListener('selectionchange', place);
+
+function resize(full) {
+  frame.classList.toggle('full', full);
+  document.documentElement.classList.toggle('held', full);
+  grow.setAttribute('aria-pressed', String(full));
+  grow.textContent = full ? 'Close full screen' : 'Full screen';
+  for (const part of document.querySelectorAll('.skip, .bar, .hero, .real, .field ~ *, .foot')) part.inert = full;
+  screen.scrollTop = screen.scrollHeight;
+}
+grow.hidden = false;
+grow.addEventListener('click', () => resize(!frame.classList.contains('full')));
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && frame.classList.contains('full')) resize(false);
+});

@@ -128,9 +128,37 @@ jobs:
           test "$VERSION" = v0.4.0
           wellhead version | grep -F 0.4.0
           wellhead lint testdata/policy/pass
+  site:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: 2026.12.15
+          cache: false
+      - run: mise run setup
+      - name: Install Chromium, Firefox and WebKit
+        run: |
+          mise exec -- npm ci --prefix scripts/site --ignore-scripts --no-audit --no-fund
+          mise exec -- npm exec --prefix scripts/site -- playwright install --with-deps chromium firefox webkit
+      - name: The website works in every browser engine and stays inside its speed budgets
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+        run: mise run site
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: "!cancelled()"
+        with:
+          name: site
+          path: |
+            dist/lighthouse
+            dist/browsers
+          if-no-files-found: ignore
   gate:
     if: always()
-    needs: [verify, dco, admission, openbao, action]
+    needs: [verify, dco, admission, openbao, action, site]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

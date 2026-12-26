@@ -38,3 +38,4 @@ Evidence stays out of the record: research goes in `docs/research/YYYY-MM-DD-<to
 | [0021](0021-an-agent-skill-does-everything-except-enter-the-values.md) | An agent skill does everything except enter the values | accepted |
 | [0022](0022-the-website-runs-wellhead-in-the-browser.md) | The website runs wellhead in the browser | accepted |
 | [0023](0023-wellhead-without-a-command-shows-the-next-step.md) | wellhead without a command shows the next step | accepted |
+| [0024](0024-the-website-is-tested-in-every-browser-engine-and-has-speed-budgets.md) | The website is tested in every browser engine and has speed budgets | accepted |

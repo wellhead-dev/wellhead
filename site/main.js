@@ -108,13 +108,18 @@ function offer() {
     button.type = 'button';
     button.textContent = label;
     button.addEventListener('click', () => {
-      if (typing || (busy && !question)) return;
       queue.push(...lines);
       advance();
       command.focus({ preventScroll: true });
     });
     return button;
   }));
+  rest();
+}
+
+function rest() {
+  const working = typing || queue.length > 0 || (busy && !question);
+  for (const button of next.children) button.disabled = working;
 }
 
 function prompt() {
@@ -142,6 +147,7 @@ async function advance() {
   const text = queue.shift();
   if (!still.matches) {
     typing = true;
+    rest();
     const step = Math.max(1, Math.round(text.length / 28));
     for (let end = step; typing && end < text.length + step; end += step) {
       command.value = text.slice(0, end);
@@ -295,6 +301,7 @@ command.addEventListener('keydown', (event) => {
       settle(null);
     }
     command.value = '';
+    rest();
   } else if (event.ctrlKey && event.key === 'l') {
     event.preventDefault();
     log.replaceChildren();

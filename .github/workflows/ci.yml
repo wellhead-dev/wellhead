@@ -105,9 +105,32 @@ jobs:
           BAO_ADDR: http://127.0.0.1:8200
           BAO_TOKEN: disposable-root
         run: mise exec -- bash scripts/openbao-test.sh
+  action:
+    name: action (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, macos-15]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: wellhead
+        uses: ./
+        with:
+          version: v0.4.0
+      - name: The action puts the release it names on the PATH, and that release lints
+        env:
+          VERSION: ${{ steps.wellhead.outputs.version }}
+        run: |
+          test "$VERSION" = v0.4.0
+          wellhead version | grep -F 0.4.0
+          wellhead lint testdata/policy/pass
   gate:
     if: always()
-    needs: [verify, dco, admission, openbao]
+    needs: [verify, dco, admission, openbao, action]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

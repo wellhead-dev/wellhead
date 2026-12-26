@@ -72,7 +72,8 @@ over a deleted or destroyed version also needs `update` on the data path. The re
 
 ## `wellhead lint`
 
-Lint manifests in CI; the exit status is 1 when a rule is broken. Render Helm charts first:
+Lint manifests in CI; the exit status is 1 when a rule is broken. [In CI](ci.md) has a workflow to copy.
+Render Helm charts first:
 
 ```sh
 wellhead lint kubernetes/

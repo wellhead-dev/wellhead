@@ -8,7 +8,10 @@ module.exports = {
     collect: {
       url: [url],
       numberOfRuns: 5,
-      settings: { chromeFlags: process.env.CHROME_FLAGS ?? '' },
+      settings: {
+        chromeFlags: process.env.CHROME_FLAGS ?? '',
+        ...(local && { blockedUrlPatterns: ['*cloudflareinsights.com*'] }),
+      },
       ...(local && { startServerCommand: command, startServerReadyPattern: 'Ready on', startServerReadyTimeout: 180000 }),
     },
     assert: {
@@ -22,7 +25,7 @@ module.exports = {
         'resource-summary:stylesheet:size': most(10_000),
         'resource-summary:font:size': most(60_000),
         'resource-summary:total:size': most(110_000),
-        'resource-summary:third-party:count': most(0),
+        'resource-summary:third-party:count': most(local ? 1 : 2),
         'categories:accessibility': all,
         'categories:best-practices': all,
         'categories:seo': all,

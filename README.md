@@ -177,8 +177,8 @@ work with any ESO store, but `missing` and `seed` do not.
 **No**, if you want secrets rotated for you. `missing` shows a value as expiring 14 days before
 its stored date, and `seed --rotate` asks a person for the new one.
 
-ESO itself reports a missing value only after the install, and its status stops at the first `data[]` entry
-that fails. Other tools do part of this:
+ESO itself reports a missing value only after the install, and in ESO 3.0.0 its status does not say which value.
+Other tools do part of this:
 
 - [Phalanx](https://github.com/lsst-sqre/phalanx) and
   [Validated Patterns](https://github.com/validatedpatterns/docs) come closest. Each declares its secrets,

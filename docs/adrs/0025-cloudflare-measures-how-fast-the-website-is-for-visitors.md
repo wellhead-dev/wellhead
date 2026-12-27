@@ -41,8 +41,8 @@ shows what the page loads, and the script runs on this page only.
   page's own code keeps the budget of ADR-0024.
 - The footer of the page says that Cloudflare measures loading speed. It no longer says that the page loads
   nothing from other sites.
-- The tests replace the script with an empty one, and Lighthouse blocks it in CI, so neither counts as a
-  visit. The daily Lighthouse run on the live site loads it and does count.
+- The tests replace the script with an empty one, and Lighthouse blocks it in CI. On the live site Lighthouse
+  loads it, to count its cost, and blocks what it reports. So no test counts as a visit.
 
 ### Consequences
 

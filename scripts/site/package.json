@@ -14,7 +14,7 @@
   },
   "dependencies": {
     "@lhci/cli": "0.18.0",
-    "@playwright/test": "1.66.0",
+    "@playwright/test": "1.66.1",
     "wrangler": "4.177.0"
   }
 }

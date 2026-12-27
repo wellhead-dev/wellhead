@@ -1,7 +1,7 @@
 name: Website
 on:
   schedule:
-    - cron: '41 5 * * *'
+    - cron: '41 */2 * * *'
   workflow_dispatch:
 permissions:
   contents: read

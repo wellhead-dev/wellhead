@@ -12,7 +12,7 @@ module.exports = {
       numberOfRuns: 5,
       settings: {
         chromeFlags: process.env.CHROME_FLAGS ?? '',
-        ...(local && { blockedUrlPatterns: ['*cloudflareinsights.com*'] }),
+        blockedUrlPatterns: [local ? '*cloudflareinsights.com*' : '*://cloudflareinsights.com/*'],
       },
       ...(local && { startServerCommand: command, startServerReadyPattern: 'Ready on', startServerReadyTimeout: 180000 }),
     },

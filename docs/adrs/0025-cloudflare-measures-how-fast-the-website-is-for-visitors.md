@@ -34,8 +34,11 @@ shows what the page loads, and the script runs on this page only.
   largest contentful paint in the lab from 0.77 to 1.39 seconds, three runs out of three; now it is 0.77 again.
 - The token names the Web Analytics site. Every visitor receives it, so it is not a secret.
 - `site/_headers` allows this one script, and `https://cloudflareinsights.com` for its results.
-- The Web Analytics site is made in the Cloudflare account, with automatic installation off. That object is
-  not in Git.
+- Two things in the Cloudflare account are not in Git: the Web Analytics site, and a configuration rule in the
+  zone that sets `disable_rum`. With automatic installation off, Cloudflare still added its own copy of the
+  script to the live page; the rule stopped that.
+- The budgets on the live site leave room for the script: 12 KB and three requests to other hosts. In CI the
+  page's own code keeps the budget of ADR-0024.
 - The footer of the page says that Cloudflare measures loading speed. It no longer says that the page loads
   nothing from other sites.
 - The tests replace the script with an empty one, and Lighthouse blocks it in CI, so neither counts as a

@@ -15,7 +15,8 @@
 - [Decisions](adrs/README.md): the ADR ledger.
 - [Brand](brand/README.md): the logo files, colours and type.
 - [Website](../site/index.html): the source of wellhead.dev, served by a Cloudflare Worker
-  ([ADR-0020](adrs/0020-the-website-is-served-by-a-cloudflare-worker.md)).
+  ([ADR-0020](adrs/0020-the-website-is-served-by-a-cloudflare-worker.md)), with staging on staging.wellhead.dev
+  ([ADR-0026](adrs/0026-the-website-goes-to-staging-first-and-live-with-a-stable-release.md)).
 - Research: the [feature backlog](research/2026-10-27-feature-backlog.md) the v0.1 scope came from,
   [KV v2 without read access](research/2026-12-02-kv-v2-without-read-access.md), what an OpenBao server
   allows a token that may write a path but not read it, and

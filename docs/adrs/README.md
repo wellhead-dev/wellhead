@@ -40,3 +40,4 @@ Evidence stays out of the record: research goes in `docs/research/YYYY-MM-DD-<to
 | [0023](0023-wellhead-without-a-command-shows-the-next-step.md) | wellhead without a command shows the next step | accepted |
 | [0024](0024-the-website-is-tested-in-every-browser-engine-and-has-speed-budgets.md) | The website is tested in every browser engine and has speed budgets | accepted |
 | [0025](0025-cloudflare-measures-how-fast-the-website-is-for-visitors.md) | Cloudflare measures how fast the website is for visitors | accepted |
+| [0026](0026-the-website-goes-to-staging-first-and-live-with-a-stable-release.md) | The website goes to staging first, and live with a stable release | accepted |

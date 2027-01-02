@@ -9,5 +9,11 @@
     "directory": "./site",
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "404-page"
+  },
+  "env": {
+    "staging": {
+      "name": "wellhead-dev-staging",
+      "routes": [{ "pattern": "staging.wellhead.dev", "custom_domain": true }]
+    }
   }
 }
